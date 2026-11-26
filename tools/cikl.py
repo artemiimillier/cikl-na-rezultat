@@ -727,16 +727,21 @@ def cmd_tablo(a) -> int:
 
     zvenya = cikl.get('zvenya', [])
     if len(zvenya) > 1:
-        print('Звенья цепочки, последний замер:')
+        print(f'Звенья цепочки, последний замер и среднее за {DNEY_V_OKNE} дней:')
         for n, zveno in enumerate(zvenya, 1):
-            zamery = [z for z in po_dnyam(prochitat_ryad(papka, f'zveno-{n}.jsonl')).values()
-                      if z['data'] < segodnya.isoformat()]
-            if zamery:
-                posledniy = max(zamery, key=lambda z: z['data'])
-                cifra = f'{fmt(posledniy.get("znachenie"))} ({dm(date.fromisoformat(posledniy["data"]))})'
-            else:
-                cifra = 'замера нет'
-            print(f'  {n}. {zveno["nazvanie"]} - {zveno["cifra"]}: {cifra}')
+            dni_zvena = po_dnyam(prochitat_ryad(papka, f'zveno-{n}.jsonl'))
+            zamery = [z for z in dni_zvena.values() if z['data'] < segodnya.isoformat()]
+            if not zamery:
+                print(f'  {n}. {zveno["nazvanie"]} - {zveno["cifra"]}: замера нет')
+                continue
+            posledniy = max(zamery, key=lambda z: z['data'])
+            okno = [dni_zvena.get((segodnya - timedelta(days=i)).isoformat(), {}).get('znachenie')
+                    for i in range(1, DNEY_V_OKNE + 1)]
+            izvestnye = [v for v in okno if v is not None]
+            srednee = fmt(round(sum(izvestnye) / len(izvestnye), 2)) if izvestnye else 'нет данных'
+            print(f'  {n}. {zveno["nazvanie"]} - {zveno["cifra"]}: {fmt(posledniy.get("znachenie"))} '
+                  f'({dm(date.fromisoformat(posledniy["data"]))}), среднее за {DNEY_V_OKNE} дней {srednee} '
+                  f'(известно {len(izvestnye)} из {DNEY_V_OKNE})')
 
     k_sverke = [r for r in cikl.get('resheniya', [])
                 if zhdet_sverki(r) and r['sverit'] <= segodnya.isoformat()]
@@ -870,6 +875,7 @@ def cmd_den(a) -> int:
         'потолок': str(cikl['potolok']), 'единица': cikl['edinica'],
     })
     sozdat_papku(papka / 'den')
+    posle_itoga = posle_poslednego_itoga(papka, cikl, den)
     try:
         mesto.mkdir()
         os.chmod(mesto, 0o755)
@@ -887,6 +893,11 @@ def cmd_den(a) -> int:
     print(f'День {dmg(den)} заведён: {mesto}')
     print(f'  PLAN.md - ответы на 6 вопросов пишет главный агент: без них решение и итог не запишутся. ZADACHI.md - собирает инструмент. gotovoe/ - сюда исполнители кладут готовое. '
           f'Потолок: до {cikl["potolok"]} {cikl["edinica"]}, потолок - не норма.')
+    if posle_itoga:
+        print('После последнего итога изменено (в итог дня это ещё не попало):')
+        for stroka in posle_itoga:
+            print(f'  {stroka}')
+        print('Перенеси это в план дня и в итог: человек должен увидеть, что это учтено.')
     if date.fromisoformat(cikl['otsechka']) <= den:
         print(f'Внимание: срок отсечки {dmg(date.fromisoformat(cikl["otsechka"]))} наступил. '
               'Напиши об этом человеку в итоге дня: продолжать или выключить, решает он.')
@@ -985,6 +996,44 @@ def cmd_otkryto(a) -> int:
     return 1 if otkrytye else 0
 
 
+def izmeneniya_cikla(cikl: dict) -> list:
+    """Все смены цели, срока, полномочий и ответы человека: пары (запись, текст для человека)."""
+    spisok = [(z, f'цель: {fmt(z["bylo"])} → {fmt(z["cel"])} - {z["prichina"]}; источник: '
+                  f'{z.get("istochnik") or "правило «достиг - превзойди»"}')
+              for z in cikl.get('istoriya_celey', []) if 'bylo' in z]
+    spisok += [(z, f'срок отсечки: {dmg(date.fromisoformat(z["bylo"]))} → {dmg(date.fromisoformat(z["otsechka"]))} - '
+                   f'{z["prichina"]}; источник: {z.get("istochnik", "разговор")}')
+               for z in cikl.get('istoriya_otsechek', [])]
+    spisok += [(z, f'полномочия: {z["chto"]}; источник: {z.get("istochnik", "разговор")}')
+               for z in cikl.get('istoriya_prav', [])]
+    for r in cikl.get('resheniya', []):
+        for klyuch, slovo in (('da', 'да'), ('otkaz', 'нет')):
+            if r.get(klyuch):
+                spisok.append((r[klyuch], f'«{slovo}» на решение №{r["nomer"]} «{r["chto"]}»; '
+                                          f'источник: {r[klyuch]["istochnik"]}'))
+    spisok += [(z, f'подтверждена правка ({", ".join(z["izmeneno"])}): {z["prichina"]}; '
+                   f'источник: {z.get("istochnik", "разговор")}')
+               for z in cikl.get('pravki', [])]
+    return spisok
+
+
+def posle_poslednego_itoga(papka: Path, cikl: dict, segodnya: date) -> list:
+    """Изменения, которые ещё не попали ни в 1 итог дня и сделаны вне идущего круга."""
+    if krug_idet(papka, segodnya):
+        return []   # идёт круг: всё, что в нём изменено, покажет сегодняшний итог
+    return [f'{dm(date.fromisoformat(zapis["data"]))} - {tekst}' for zapis, tekst in izmeneniya_cikla(cikl)
+            if 'v_itoge' not in zapis and zapis['data'] <= segodnya.isoformat()]
+
+
+def napechatat_posle_itoga(papka: Path, cikl: dict, segodnya: date) -> None:
+    izmeneno = posle_poslednego_itoga(papka, cikl, segodnya)
+    if izmeneno:
+        print('После последнего итога изменено (в итог дня это ещё не попало):')
+        for stroka in izmeneno:
+            print(f'  {stroka}')
+        print('Если человек этого не говорил и не писал, это повод остановить цикл.')
+
+
 def cmd_itog(a) -> int:
     papka = papka_cikla(a)
     cikl = prochitat_cikl(papka)
@@ -1050,33 +1099,13 @@ def cmd_itog(a) -> int:
     if soobshayu:
         stroki += ['', '## Сделал сам, сообщаю', ''] + soobshayu
 
-    def k_pokazu(zapis: dict) -> bool:
-        """В блок идёт всё, что случилось в этот день или после прошлого итога и ещё не было показано."""
+    izmeneniya = []
+    for zapis, tekst in izmeneniya_cikla(cikl):
         if zapis['data'] > den_iso or zapis.get('v_itoge') not in (None, den_iso):
-            return False
-        zapis['v_itoge'] = den_iso
-        return True
-
-    def kogda(zapis: dict) -> str:
-        return '' if zapis['data'] == den_iso else f'{dm(date.fromisoformat(zapis["data"]))}, после итога: '
-
-    izmeneniya = [f'- {kogda(z)}цель: {fmt(z["bylo"])} → {fmt(z["cel"])} - {z["prichina"]}; источник: '
-                  f'{z.get("istochnik") or "правило «достиг - превзойди»"}'
-                  for z in cikl.get('istoriya_celey', []) if 'bylo' in z and k_pokazu(z)]
-    izmeneniya += [f'- {kogda(z)}срок отсечки: {dmg(date.fromisoformat(z["bylo"]))} → '
-                   f'{dmg(date.fromisoformat(z["otsechka"]))} - {z["prichina"]}; источник: {z.get("istochnik", "разговор")}'
-                   for z in cikl.get('istoriya_otsechek', []) if k_pokazu(z)]
-    izmeneniya += [f'- {kogda(z)}полномочия: {z["chto"]}; источник: {z.get("istochnik", "разговор")}'
-                   for z in cikl.get('istoriya_prav', []) if k_pokazu(z)]
-    for r in vse_resheniya:
-        for klyuch, slovo in (('da', 'да'), ('otkaz', 'нет')):
-            otvet = r.get(klyuch)
-            if otvet and k_pokazu(otvet):
-                izmeneniya.append(f'- {kogda(otvet)}«{slovo}» на решение №{r["nomer"]} «{r["chto"]}»; '
-                                  f'источник: {otvet["istochnik"]}')
-    izmeneniya += [f'- {kogda(z)}подтверждена правка ({", ".join(z["izmeneno"])}): {z["prichina"]}; '
-                   f'источник: {z.get("istochnik", "разговор")}'
-                   for z in cikl.get('pravki', []) if k_pokazu(z)]
+            continue
+        zapis['v_itoge'] = den_iso   # в блок идёт всё, что случилось в этот день или после прошлого итога
+        posle = '' if zapis['data'] == den_iso else f'{dm(date.fromisoformat(zapis["data"]))}, после итога: '
+        izmeneniya.append(f'- {posle}{tekst}')
     stroki += ['', '## Изменения цикла и ответы человека за день', '',
                'Смены цели, срока, полномочий и ответы «да» или «нет»: за этот день и те, что записаны после '
                'прошлого итога. Если здесь есть строка, которую вы не говорили и не писали, это повод остановить цикл.', '']
@@ -1154,17 +1183,24 @@ def sleduyushchiy_nomer(punkty: list) -> int:
 
 
 def zapisi_otricatelnogo(papka: Path, cikl: dict) -> list:
-    """Записи отрицательного опыта так, как они сейчас видны в OPYT.md: номер, что делали, вся строка."""
-    reestr = {z['stroka']: z for z in cikl.get('otricatelnyy', [])}
+    """Записи отрицательного опыта: то, что видно в OPYT.md, плюс копия записей из cikl.json.
+
+    Копия нужна, чтобы стёртая или переписанная в файле запись всё равно останавливала повтор.
+    """
+    reestr = [z for z in cikl.get('otricatelnyy', []) if not z.get('snyata_chelovekom')]
+    po_stroke = {z['stroka']: z for z in reestr}
     zapisi = []
     for poryadok, punkt in enumerate(punkty_razdela(papka / 'OPYT.md', 'Что не работает'), 1):
-        izvestnaya = reestr.get(punkt)
+        izvestnaya = po_stroke.get(punkt)
         if izvestnaya:
             chto = izvestnaya['chto']
         else:
             chasti = re.sub(r'^[-*+]\s+(?:№\d+\s*·\s*)?', '', punkt).split(' - ')
             chto = chasti[1] if len(chasti) > 1 and re.fullmatch(r'\d\d\.\d\d\.\d{4}', chasti[0].strip()) else chasti[0]
         zapisi.append({'nomer': nomer_punkta(punkt) or poryadok, 'chto': chto, 'stroka': punkt})
+    vidimye = {z['stroka'] for z in zapisi}
+    zapisi += [{'nomer': z['nomer'], 'chto': z['chto'], 'stroka': z['stroka']} for z in reestr
+               if z['stroka'] not in vidimye]
     return zapisi
 
 
@@ -1252,18 +1288,53 @@ def krug_idet(papka: Path, den: date) -> bool:
     return put.exists() and not json.loads(chitat(put)).get('itog_zapisan')
 
 
-def istochnik_komandy(papka: Path, a, den: date, komanda: str) -> str:
+def chisla_v_stroke(stroka: str) -> list:
+    bez_probelov = re.sub(r'(?<=\d)[  ](?=\d{3}(?!\d))', '', stroka)   # «1 000» читается как 1000
+    return [float(x.replace(',', '.')) for x in re.findall(r'\d+(?:[.,]\d+)?', bez_probelov)]
+
+
+def data_v_stroke(stroka: str, den: date) -> bool:
+    return bool(re.search(r'(?<!\d)(?:%s(?:\.%d)?|%s)(?!\d)' % (re.escape(den.strftime('%d.%m')), den.year,
+                                                                den.isoformat()), stroka))
+
+
+def deystvie_v_stroke(stroka: str, kod: str) -> bool:
+    """В строке должен стоять код действия или его название, как в PRAVA.md: «выкладку наружу», «траты».
+
+    Название сверяется по первым 2 значимым словам подряд, падеж не важен.
+    """
+    nizhe = stroka.lower().replace('ё', 'е')
+    glavnye = znachimye(DEYSTVIYA[kod][0])[:2]
+    slova = znachimye(nizhe)
+    return kod in nizhe or any(slova[i:i + len(glavnye)] == glavnye for i in range(len(slova)))
+
+
+def istochnik_komandy(papka: Path, cikl: dict, a, den: date, komanda: str, nuzhno=()) -> str:
     """Откуда взялась команда «для человека»: из разговора или из его строки в OT-CHELOVEKA.md.
 
     Пока идёт круг, разговора с человеком нет. Поэтому в круге команда исполняется только по его строке из файла.
+    Строка годится 1 раз, и новое значение должно стоять в ней самой: nuzhno - пары (что искали, нашли ли).
     """
     stroka = odna_stroka(getattr(a, 'stroka', '') or '')
     if stroka:
         put = papka / 'OT-CHELOVEKA.md'
-        if len(stroka) < 5 or stroka not in odna_stroka(chitat(put) if put.exists() else ''):
+        v_fayle = odna_stroka(chitat(put) if put.exists() else '').count(stroka) if len(stroka) >= 5 else 0
+        if not v_fayle:
             raise Oshibka('Такой строки в OT-CHELOVEKA.md нет. В --stroka нужна точная строка, которую написал человек.')
-        if stroka in odna_stroka(shablon('OT-CHELOVEKA.md')):
-            raise Oshibka('Это строка из шаблона файла, а не запись человека.')
+        if v_fayle <= odna_stroka(shablon('OT-CHELOVEKA.md')).count(stroka):
+            # человек может повторить пример из подсказки слово в слово: тогда строка встретится в файле лишний раз
+            raise Oshibka('Это строка из подсказки шаблона, а не запись человека.')
+        prezhde = next((z for z in cikl.get('ispolzovannye_stroki', []) if z['stroka'] == stroka), None)
+        if prezhde:
+            raise Oshibka(f'Эта строка человека уже использована: команда {prezhde["komanda"]} от '
+                          f'{dm(date.fromisoformat(prezhde["data"]))}. 1 строка человека - 1 изменение.')
+        ne_nashlos = [chto for chto, nashlos in nuzhno if not nashlos(stroka)]
+        if ne_nashlos:
+            raise Oshibka(f'В строке человека «{stroka}» нет того, что записывает команда: {"; ".join(ne_nashlos)}. '
+                          'Новое значение должно стоять в самой строке человека. Если он этого не писал, '
+                          'команда не исполняется: напиши предложение командой predlozhenie.')
+        cikl.setdefault('ispolzovannye_stroki', []).append(
+            {'stroka': stroka, 'komanda': komanda, 'data': den.isoformat()})
         return f'OT-CHELOVEKA.md, строка «{stroka}»'
     if krug_idet(papka, den):
         raise Oshibka(f'Идёт круг дня {dm(den)}, итог ещё не записан. В круге команда {komanda} исполняется только '
@@ -1307,6 +1378,11 @@ def cmd_reshenie(a) -> int:
     proverit_plan(papka, segodnya, 'Решение')
     proverit_ne_v_obhod(papka, cikl)
 
+    problemy = problemy_otricatelnogo(papka, cikl)
+    if problemy:
+        raise Oshibka('Отрицательный опыт в OPYT.md изменён: ' + ', '.join(f'№{n} {chto}' for n, chto in problemy)
+                      + '. Пока это не разобрано, решения не записываются: сверять не с чем. Верни записи как были '
+                      'или дождись, пока человек подтвердит правку: podtverdit.')
     zapisi = zapisi_otricatelnogo(papka, cikl)
     opyt_net, usloviye = odna_stroka(a.opyt_net), odna_stroka(a.uslovie_vypolneno)
     if not opyt_net and a.sovpalo is None:
@@ -1586,10 +1662,12 @@ def cmd_proverka(a) -> int:
     flagi = sobrat_flagi(papka, cikl, segodnya)
     if not flagi:
         print(f'Проверка на {dmg(segodnya)}: красных флагов нет.')
+        napechatat_posle_itoga(papka, cikl, segodnya)
         return 0
     print(f'Проверка на {dmg(segodnya)}: красных флагов - {len(flagi)}')
     for n, flag in enumerate(flagi, 1):
         print(f'{n}. {flag}')
+    napechatat_posle_itoga(papka, cikl, segodnya)
     return 1
 
 
@@ -1631,7 +1709,8 @@ def cmd_cel(a) -> int:
     if novaya == bylo and cel_iz_md(papka) == bylo and cikl.get('cel_cheloveka') == bylo:
         print(f'Цель уже {fmt(bylo)}: менять нечего.')
         return 0
-    istochnik = istochnik_komandy(papka, a, segodnya, 'cel')
+    istochnik = istochnik_komandy(papka, cikl, a, segodnya, 'cel', [
+        (f'число новой цели {fmt(novaya)}', lambda stroka: float(novaya) in chisla_v_stroke(stroka))])
     cikl['cel'] = novaya
     cikl['cel_cheloveka'] = novaya
     cikl.setdefault('istoriya_celey', []).append(
@@ -1662,7 +1741,8 @@ def cmd_otsechka(a) -> int:
     if a.data == bylo and otsechka_iz_md(papka) == bylo:
         print(f'Срок отсечки уже {dmg(bylo)}: менять нечего.')
         return 0
-    istochnik = istochnik_komandy(papka, a, segodnya, 'otsechka')
+    istochnik = istochnik_komandy(papka, cikl, a, segodnya, 'otsechka', [
+        (f'дата нового срока {dmg(a.data)}', lambda stroka: data_v_stroke(stroka, a.data))])
     cikl['otsechka'] = a.data.isoformat()
     cikl.setdefault('istoriya_otsechek', []).append(
         {'data': segodnya.isoformat(), 'otsechka': a.data.isoformat(), 'bylo': bylo.isoformat(), 'prichina': prichina,
@@ -1786,7 +1866,14 @@ def cmd_prava(a) -> int:
     if not izmeneniya:
         print('Полномочия уже такие: менять нечего.')
         return 0
-    istochnik = istochnik_komandy(papka, a, segodnya, 'prava izmenit')
+    nuzhno = []
+    if a.deystvie:
+        nuzhno.append((f'действие «{DEYSTVIYA[a.deystvie][0]}» или его код {a.deystvie}',
+                       lambda stroka: deystvie_v_stroke(stroka, a.deystvie)))
+    if a.limit_trat is not None:
+        nuzhno.append((f'число нового лимита трат {fmt(a.limit_trat)}',
+                       lambda stroka: float(a.limit_trat) in chisla_v_stroke(stroka)))
+    istochnik = istochnik_komandy(papka, cikl, a, segodnya, 'prava izmenit', nuzhno)
     tekst = '; '.join(izmeneniya)
     cikl.setdefault('istoriya_prav', []).append(
         {'data': segodnya.isoformat(), 'chto': f'{tekst} - человек: {prichina}', 'istochnik': istochnik})
@@ -1823,10 +1910,11 @@ def cmd_da(a) -> int:
     istochnik = odna_stroka(a.istochnik)
     iz_fayla = 'OT-CHELOVEKA' in istochnik.upper()
     v_kruge = krug_idet(papka, segodnya)
-    if iz_fayla or v_kruge:
-        if not otvet_v_fayle(papka, slovo, a.nomer):
-            raise Oshibka(f'В OT-CHELOVEKA.md нет строки «{slovo} №{a.nomer}». Ответ человека записывается только '
-                          'по его словам' + (': идёт круг, разговора с человеком сейчас нет.' if v_kruge else '.'))
+    v_fayle = otvet_v_fayle(papka, slovo, a.nomer)
+    if (iz_fayla or v_kruge) and not v_fayle:
+        raise Oshibka(f'В OT-CHELOVEKA.md нет строки «{slovo} №{a.nomer}». Ответ человека записывается только '
+                      'по его словам' + (': идёт круг, разговора с человеком сейчас нет.' if v_kruge else '.'))
+    if v_fayle:
         istochnik = 'OT-CHELOVEKA.md'
     istochnik = istochnik or 'разговор'
     zapis = {'data': segodnya.isoformat(), 'istochnik': istochnik}
@@ -1874,7 +1962,7 @@ def cmd_podtverdit(a) -> int:
         print('Подтверждать нечего: AGENT.md, CEL.md, KAK-DUMAT.md, PRAVA.md, cikl.json и отрицательный опыт '
               'совпадают с последней записью инструмента.')
         return 0
-    istochnik = istochnik_komandy(papka, a, segodnya, 'podtverdit')
+    istochnik = istochnik_komandy(papka, cikl, a, segodnya, 'podtverdit')
     cel = cikl['cel']
     cel_md = cel_iz_md(papka)
     if cel_md != cel:
@@ -2080,11 +2168,12 @@ def sobrat_razbor() -> Razbor:
 
     p = obshee(komandy.add_parser(
         'da', help='ответ человека на решение, которое ждёт «да»',
-        description='Записывает ответ человека на решение, которое ждёт «да». Запускается в разговоре с человеком '
-                    'или по его строке «да №N» в OT-CHELOVEKA.md: тогда --istochnik "OT-CHELOVEKA.md", '
-                    'и инструмент проверит, что такая строка в файле есть.'), 'день ответа, по умолчанию сегодня')
+        description='Записывает ответ человека на решение, которое ждёт «да». Пока идёт круг (день заведён, итог '
+                    'не записан), ответ записывается, только если в OT-CHELOVEKA.md есть строка человека «да №N» '
+                    'или «нет №N»: инструмент ищет её сам. Вне круга это ответ человека в разговоре. '
+                    'Источник ответа попадает в журнал и в итог дня.'), 'день ответа, по умолчанию сегодня')
     p.add_argument('--nomer', required=True, type=int, help='номер решения')
-    p.add_argument('--istochnik', default='', help='откуда ответ; по умолчанию слова человека в разговоре')
+    p.add_argument('--istochnik', default='', help=argparse.SUPPRESS)
     p.add_argument('--otkaz', action='store_true', help='человек ответил «нет»: решение закрывается')
     p.set_defaults(delo=cmd_da)
 
