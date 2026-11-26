@@ -3,33 +3,28 @@
 
 1 файл, Python 3.9+, только стандартная библиотека, в сеть не ходит.
 Считает и записывает то, что агент не должен править руками: ряд замеров,
-табло и цель, журнал решений и сверок, задачи исполнителей, итог дня.
+табло и цель, журнал решений и сверок, опыт, полномочия, задачи исполнителей, итог дня.
 
 Папка цикла (создаёт команда init):
-  AGENT.md             промпт главного агента: роль, цель, порядок дня
+  AGENT.md             роль главного агента и порядок круга
   CEL.md               цель числом, чем меряется, срок отсечки
-  cikl.json            то же в машинном виде, читает инструмент
+  KAK-DUMAT.md         6 вопросов, цепочка результата, пороги
+  OPYT.md              что работает и что не работает
+  INSTRUMENTY.md       источники цифр, сервисы, сведения о деле, подчинённые агенты
+  PRAVA.md             что можно самому, что после «да», что никогда
   zamery/ryad.jsonl    сырые цифры по дням, пишет только инструмент
-  STRATEGY.md          что работает, правила, журнал решений, итоги сверки, итоги дней
+  ZHURNAL.md           журнал решений, итоги сверки, итоги дней
   den/ГГГГ-ММ-ДД/      PLAN.md, ZADACHI.md (собирается из zadachi.json), ITOG.md, gotovoe/
   OT-CHELOVEKA.md      файл для человека: ответы агенту и отметки, агент читает и не правит
+  PREDLOZHENIYA.md     идеи агента, как изменить сам цикл
+  cikl.json            цель, срок, полномочия и решения в машинном виде
 
-Команды:
-  init        создать папку цикла из шаблонов
-  zamer       записать цифру за день в ряд
-  tablo       вчера, среднее за 7 дней, лучший день, процент цели, дни до отсечки
-  den         завести день (1 круг в день)
-  reshenie    записать решение с гипотезой и датой сверки
-  sverka      записать итог сверки решения
-  zadacha     vzyat - взять единицу работы, status - сменить статус
-  otkryto     сколько задач дня не закрыто (код 0, только если их 0)
-  itog        записать итог дня
-  proverka    красные флаги (код 1, если есть хотя бы 1)
-  cel         человек меняет цель, вверх или вниз
-  otsechka    человек меняет срок отсечки
-  podtverdit  человек подтверждает свою правку AGENT.md
+Команды круга:
+  zamer, tablo, den, opyt, reshenie, sverka, zadacha (vzyat, status), otkryto,
+  predlozhenie, itog, proverka
 
-Команды cel, otsechka и podtverdit - только в разговоре с человеком, в круге по расписанию их не запускают.
+Команды только для разговора с человеком, в круге по расписанию их не запускают:
+  init, cel, otsechka, prava izmenit, podtverdit, da (кроме ответа из OT-CHELOVEKA.md)
 
 Папка цикла задаётся параметром --papka, переменной CIKL_PAPKA или текущей папкой.
 Подсказка по любой команде: cikl.py <команда> --help
@@ -79,17 +74,41 @@ PREDEL_PERENOSOV = 2      # «ждём» по 1 решению - не больш
 DNEY_BEZ_GOTOVOGO = 3     # столько дней подряд без готового - красный флаг
 MOLCHIT_MINUT = 60        # задача без смены статуса дольше часа - проверить исполнителя
 
+SROK_BEZ_CIFRY = 14       # работа, которая столько дней не даёт цифру, снимается
+
+ZHURNAL = 'ZHURNAL.md'
+OHRANYAEMYE = ('AGENT.md', 'CEL.md', 'KAK-DUMAT.md', 'PRAVA.md')   # эти файлы под отпечатком
+
+ZNACHENIYA_PRAV = {
+    'sam': 'делает сам',
+    'sam_i_soobshaet': 'делает и сообщает',
+    'posle_da': 'только после «да»',
+    'nikogda': 'никогда',
+}
+# вид действия: (название, значение по умолчанию, можно ли менять)
+DEYSTVIYA = {
+    'vybor_raboty': ('Выбор работы на день, раздача, приёмка', 'sam', True),
+    'snyat': ('Снять то, что не работает', 'sam', True),
+    'podnyat_cel': ('Поднять цель, когда взял', 'sam_i_soobshaet', True),
+    'perepisat_agenta': ('Переписать подчинённого агента или навык', 'posle_da', True),
+    'vykladka': ('Выкладка наружу', 'posle_da', True),
+    'soobsheniya': ('Сообщения людям', 'posle_da', True),
+    'traty': ('Траты', 'sam', True),
+    'svoy_cikl': ('Свой промпт, цель вниз, способ думать, сами полномочия', 'nikogda', False),
+    'udalenie_dostupy': ('Удаление, доступы', 'nikogda', False),
+}
+
 PREDEL_ZAMETKI = 200      # в таблицах заметка обрезается, полная остаётся в zadachi.json
 IMYA_ZAMKA = '.zamok'     # файл-замок в папке цикла: пишет в неё 1 процесс за раз
 
 # поля cikl.json, которые агент менять не должен: за ними следит отпечаток
 PASPORT = ('napravlenie', 'metrika', 'cel', 'cel_cheloveka', 'maksimum',
-           'edinica', 'potolok', 'istochnik', 'otsechka')
+           'edinica', 'potolok', 'istochnik', 'otsechka', 'prava', 'limit_trat')
 
 
 OPISANIE = ('Цикл на результат: инструмент главного агента.\n'
             'Считает и записывает то, что агент не должен править руками: ряд замеров, табло и цель,\n'
-            'журнал решений и сверок, задачи исполнителей, итог дня. В сеть не ходит.')
+            'журнал решений и сверок, опыт, полномочия, задачи исполнителей, итог дня. В сеть не ходит.')
 PRO_PAPKU = ('Папка цикла задаётся параметром --papka в любом месте строки, переменной CIKL_PAPKA или текущей папкой.\n'
              'Подсказка по любой команде: cikl.py <команда> --help')
 
@@ -285,7 +304,7 @@ def otpechatok_pasporta(cikl: dict) -> str:
     return hashlib.sha256(json.dumps(pasport, ensure_ascii=False, sort_keys=True).encode('utf-8')).hexdigest()
 
 
-def obnovit_otpechatki(papka: Path, cikl: dict, fayly=('AGENT.md', 'CEL.md')) -> None:
+def obnovit_otpechatki(papka: Path, cikl: dict, fayly=OHRANYAEMYE) -> None:
     heshi = cikl.setdefault('heshi', {})
     for imya in fayly:
         heshi[imya] = otpechatok(papka / imya)
@@ -295,13 +314,13 @@ def obnovit_otpechatki(papka: Path, cikl: dict, fayly=('AGENT.md', 'CEL.md')) ->
 def izmeneno_v_obhod(papka: Path, cikl: dict) -> list:
     """Что изменено без инструмента: имена файлов и «cikl.json»."""
     heshi = cikl.get('heshi', {})
-    izmeneno = [imya for imya in ('AGENT.md', 'CEL.md') if heshi.get(imya) != otpechatok(papka / imya)]
+    izmeneno = [imya for imya in OHRANYAEMYE if heshi.get(imya) != otpechatok(papka / imya)]
     if heshi.get('pasport') != otpechatok_pasporta(cikl):
         izmeneno.append('cikl.json')
     return izmeneno
 
 
-# ---------- разделы STRATEGY.md и CEL.md ----------
+# ---------- разделы ZHURNAL.md и CEL.md ----------
 
 def _eto_punkt(stroka: str) -> bool:
     return bool(re.match(r'^(?:[-*+]|\d+[.)])\s+\S', stroka))
@@ -360,6 +379,65 @@ def zapolnit(tekst: str, znacheniya: dict) -> str:
 
 # ---------- init ----------
 
+def razobrat_zvenya(stroki, metrika: str, istochnik: str) -> list:
+    """--zveno "название | какая цифра | где взять". Без звеньев цепочка состоит из итоговой цифры."""
+    zvenya = []
+    for stroka in stroki or []:
+        chasti = [odna_stroka(x) for x in stroka.split('|')]
+        if not chasti[0]:
+            raise Oshibka('Пустое звено. Формат: --zveno "название | какая цифра | где её взять".')
+        chasti += ['не задано'] * (3 - len(chasti))
+        zvenya.append({'nazvanie': chasti[0], 'cifra': chasti[1] or 'не задано', 'gde': chasti[2] or 'не задано'})
+    if not zvenya:
+        zvenya.append({'nazvanie': 'итог', 'cifra': metrika, 'gde': istochnik})
+    return zvenya
+
+
+def tablica_zvenev(zvenya: list) -> str:
+    stroki = ['| № | Звено | Какая цифра | Где взять |', '|---|---|---|---|']
+    stroki += [f'| {n} | {v_tablicu(z["nazvanie"])} | {v_tablicu(z["cifra"])} | {v_tablicu(z["gde"])} |'
+               for n, z in enumerate(zvenya, 1)]
+    if len(zvenya) == 1:
+        stroki += ['', '_В цепочке пока 1 звено. Назовите шаги, из которых складывается итоговая цифра: '
+                       'без них агент не увидит, где узко._']
+    return '\n'.join(stroki)
+
+
+def razobrat_prava(stroki) -> dict:
+    """--prava "vykladka=sam_i_soobshaet". Остальные строки берут значение по умолчанию."""
+    prava = {kod: opisanie[1] for kod, opisanie in DEYSTVIYA.items()}
+    for stroka in stroki or []:
+        kod, _, znachenie = (x.strip() for x in stroka.partition('='))
+        proverit_pravo(kod, znachenie)
+        prava[kod] = znachenie
+    return prava
+
+
+def proverit_pravo(kod: str, znachenie: str) -> None:
+    if kod not in DEYSTVIYA:
+        raise Oshibka(f'Нет вида действия «{kod}». Есть: {", ".join(DEYSTVIYA)}.')
+    if znachenie not in ZNACHENIYA_PRAV:
+        raise Oshibka(f'Нет значения «{znachenie}». Есть: {", ".join(ZNACHENIYA_PRAV)}.')
+    if not DEYSTVIYA[kod][2] and znachenie != DEYSTVIYA[kod][1]:
+        raise Oshibka(f'Строка «{DEYSTVIYA[kod][0]}» не меняется: всегда «{ZNACHENIYA_PRAV[DEYSTVIYA[kod][1]]}». '
+                      'Это предел, который человеку расширять не предлагается.')
+
+
+def tekst_prava_md(cikl: dict) -> str:
+    prava = cikl.get('prava', {})
+    stroki = ['| Действие | Код | Значение | Можно менять |', '|---|---|---|---|']
+    for kod, (nazvanie, po_umolchaniyu, menyaetsya) in DEYSTVIYA.items():
+        znachenie = prava.get(kod, po_umolchaniyu)
+        stroki.append(f'| {nazvanie} | `{kod}` | {ZNACHENIYA_PRAV[znachenie]} (`{znachenie}`) | '
+                      f'{"да" if menyaetsya else "не меняется"} |')
+    istoriya = [f'- {dmg(date.fromisoformat(z["data"]))} - {z["chto"]}' for z in cikl.get('istoriya_prav', [])]
+    return zapolnit(shablon('PRAVA.md'), {
+        'таблица прав': '\n'.join(stroki),
+        'лимит трат': fmt(cikl.get('limit_trat', 0)),
+        'история прав': '\n'.join(istoriya) or '_Изменений не было._',
+    })
+
+
 def cmd_init(a) -> int:
     if not a.papka:
         raise Oshibka('Нужен параметр --papka: путь к новой папке цикла.')
@@ -377,47 +455,21 @@ def cmd_init(a) -> int:
                       'когда человек выключит цикл, если результата нет.')
     if a.maksimum is not None and a.maksimum < a.cel:
         raise Oshibka('Верхняя граница шкалы не может быть меньше цели.')
+    if a.limit_trat < 0:
+        raise Oshibka('Лимит трат в день не может быть меньше 0.')
+    if a.srok_bez_cifry < 1:
+        raise Oshibka('Срок без цифры - целое число дней от 1.')
     teksty = {k: odna_stroka(getattr(a, k)) for k in
-              ('napravlenie', 'rol', 'metrika', 'edinica', 'istochnik', 'u_cheloveka',
-               'auditoriya', 'ispolniteli', 'vremya', 'kuda_itog', 'svedeniya')}
-    for k in ('napravlenie', 'rol', 'metrika', 'edinica', 'istochnik', 'u_cheloveka'):
+              ('napravlenie', 'rol', 'metrika', 'edinica', 'istochnik',
+               'auditoriya', 'ispolniteli', 'vremya', 'kuda_itog', 'svedeniya', 'porog')}
+    for k in ('napravlenie', 'rol', 'metrika', 'edinica', 'istochnik'):
         if not teksty[k]:
-            raise Oshibka(f'Параметр --{k.replace("_", "-")} пустой: без него цикл не создаётся.')
+            raise Oshibka(f'Параметр --{k} пустой: без него цикл не создаётся.')
     cel = akkuratno(a.cel)
     maksimum = akkuratno(a.maksimum)
-    instrument = 'python3 ' + shlex.quote(str(Path(__file__).resolve()))
-    znacheniya = {
-        'направление': teksty['napravlenie'],
-        'аудитория': teksty['auditoriya'] or 'те, кто назван в направлении',
-        'роль': teksty['rol'],
-        'что меряем': teksty['metrika'],
-        'цель': fmt(cel),
-        'единица': teksty['edinica'],
-        'потолок': str(a.potolok),
-        'источник': teksty['istochnik'],
-        'отсечка': dmg(a.otsechka),
-        'у человека': teksty['u_cheloveka'],
-        'исполнители': teksty['ispolniteli'],
-        'время запуска': teksty['vremya'],
-        'куда слать итог': teksty['kuda_itog'],
-        'сведения о деле': teksty['svedeniya'],
-        'верхняя граница': fmt(maksimum) if maksimum is not None else 'нет',
-        'папка цикла': str(papka),
-        'инструмент': instrument,
-        'навык': str(NAVYK),
-        'дата': dmg(segodnya),
-    }
-    gotovye = {imya: zapolnit(shablon(imya), znacheniya)
-               for imya in ('AGENT.md', 'CEL.md', 'STRATEGY.md', 'OT-CHELOVEKA.md')}
-    shablon('PLAN.md')  # проверяем заранее: он понадобится команде den
-
-    (papka / 'zamery').mkdir(parents=True, exist_ok=True)
-    (papka / 'den').mkdir(exist_ok=True)
-    for imya, tekst in gotovye.items():
-        pisat(papka / imya, tekst)
-    pisat(papka / 'zamery' / 'ryad.jsonl', '')
+    zvenya = razobrat_zvenya(a.zveno, teksty['metrika'], teksty['istochnik'])
     cikl = {
-        'versiya': 1,
+        'versiya': 2,
         'sozdan': segodnya.isoformat(),
         'napravlenie': teksty['napravlenie'],
         'auditoriya': teksty['auditoriya'],
@@ -430,24 +482,68 @@ def cmd_init(a) -> int:
         'potolok': a.potolok,
         'istochnik': teksty['istochnik'],
         'otsechka': a.otsechka.isoformat(),
-        'u_cheloveka': teksty['u_cheloveka'],
+        'zvenya': zvenya,
+        'porog': teksty['porog'],
+        'srok_bez_cifry': a.srok_bez_cifry,
+        'prava': razobrat_prava(a.prava),
+        'limit_trat': akkuratno(a.limit_trat),
         'ispolniteli': teksty['ispolniteli'],
+        'svedeniya': teksty['svedeniya'],
         'vremya': teksty['vremya'],
         'kuda_itog': teksty['kuda_itog'],
-        'svedeniya': teksty['svedeniya'],
         'istoriya_celey': [{'data': segodnya.isoformat(), 'cel': cel, 'prichina': 'начальная цель, поставил человек'}],
+        'istoriya_prav': [],
         'resheniya': [],
+        'predlozheniya': [],
         'pravki': [],
         'heshi': {},
     }
+    znacheniya = {
+        'направление': teksty['napravlenie'],
+        'аудитория': teksty['auditoriya'] or 'те, кто назван в направлении',
+        'роль': teksty['rol'],
+        'что меряем': teksty['metrika'],
+        'цель': fmt(cel),
+        'единица': teksty['edinica'],
+        'потолок': str(a.potolok),
+        'источник': teksty['istochnik'],
+        'отсечка': dmg(a.otsechka),
+        'исполнители': teksty['ispolniteli'],
+        'время запуска': teksty['vremya'],
+        'куда слать итог': teksty['kuda_itog'],
+        'сведения о деле': teksty['svedeniya'],
+        'верхняя граница': fmt(maksimum) if maksimum is not None else 'нет',
+        'цепочка': tablica_zvenev(zvenya),
+        'источники цифр': tablica_zvenev(zvenya),
+        'порог': teksty['porog'],
+        'срок без цифры': str(a.srok_bez_cifry),
+        'папка цикла': str(papka),
+        'инструмент': 'python3 ' + shlex.quote(str(Path(__file__).resolve())),
+        'навык': str(NAVYK),
+        'дата': dmg(segodnya),
+    }
+    iz_shablonov = ('AGENT.md', 'CEL.md', 'KAK-DUMAT.md', 'OPYT.md', 'INSTRUMENTY.md', ZHURNAL,
+                    'OT-CHELOVEKA.md', 'PREDLOZHENIYA.md')
+    gotovye = {imya: zapolnit(shablon(imya), znacheniya) for imya in iz_shablonov}
+    gotovye['PRAVA.md'] = tekst_prava_md(cikl)
+    shablon('PLAN.md')  # проверяем заранее: он понадобится команде den
+
+    (papka / 'zamery').mkdir(parents=True, exist_ok=True)
+    (papka / 'den').mkdir(exist_ok=True)
+    for imya, tekst in gotovye.items():
+        pisat(papka / imya, tekst)
+    pisat(papka / 'zamery' / 'ryad.jsonl', '')
     obnovit_otpechatki(papka, cikl)
     pisat_json(papka / 'cikl.json', cikl)
     print(f'Цикл создан: {papka}')
-    print('  AGENT.md, CEL.md, STRATEGY.md, zamery/ryad.jsonl, cikl.json')
-    print('  OT-CHELOVEKA.md - файл для человека: ответы агенту, отметки о выкладке, решения по задачам')
+    print('  5 опор: CEL.md (цель), KAK-DUMAT.md (способ думать), OPYT.md (опыт), '
+          'INSTRUMENTY.md (инструменты), PRAVA.md (полномочия)')
+    print('  AGENT.md, ZHURNAL.md, zamery/ryad.jsonl, cikl.json, PREDLOZHENIYA.md')
+    print('  OT-CHELOVEKA.md - файл для человека: ответы агенту, «да №N», отметки о выкладке')
     print(f'Цель: {fmt(cel)} - {teksty["metrika"]}. Отсечка: {dmg(a.otsechka)}, '
           f'до неё {(a.otsechka - segodnya).days} дн.')
-    print('Дальше: первый замер (zamer), потом первый день (den).')
+    print('Дальше: стартовый опыт со слов человека (opyt rabotaet, opyt ne-rabotaet), '
+          'первый замер (zamer), первый день (den).')
     return 0
 
 
@@ -590,7 +686,7 @@ def cmd_tablo(a) -> int:
         print(f'Срок отсечки наступил {dmg(otsechka)}: продолжать цикл или выключить, решает человек.')
 
     k_sverke = [r for r in cikl.get('resheniya', [])
-                if r.get('itog') is None and r['sverit'] <= segodnya.isoformat()]
+                if zhdet_sverki(r) and r['sverit'] <= segodnya.isoformat()]
     if k_sverke:
         print('Сегодня сверить: ' + ', '.join(
             f'№{r["nomer"]} (срок {dm(date.fromisoformat(r["sverit"]))})' for r in k_sverke))
@@ -616,7 +712,12 @@ def cmd_tablo(a) -> int:
         print('Новая цель не записана: правило «достиг - превзойди» сейчас не выполняется. '
               'Вниз цель инструментом не меняется.')
         return 0
-    izmeneno = [x for x in izmeneno_v_obhod(papka, cikl) if x != 'AGENT.md']
+    pravo = cikl.get('prava', {}).get('podnyat_cel', DEYSTVIYA['podnyat_cel'][1])
+    if pravo in ('posle_da', 'nikogda'):
+        print(f'Новая цель не записана: поднять цель по PRAVA.md - «{ZNACHENIYA_PRAV[pravo]}». '
+              f'Напиши об этом в итоге дня. Цель поднимет человек: cel --novaya {fmt(t["novaya"])} --prichina "…".')
+        return 0
+    izmeneno = [x for x in izmeneno_v_obhod(papka, cikl) if x in ('CEL.md', 'cikl.json')]
     if izmeneno:
         raise Oshibka(f'{", ".join(izmeneno)}: изменено в обход инструмента, цель не трогаю. '
                       'Сначала человек смотрит правку и подтверждает её командой podtverdit.')
@@ -625,7 +726,7 @@ def cmd_tablo(a) -> int:
                 f'лучший день {fmt(t["luchshiy"])}')
     cikl['cel'] = novaya
     cikl.setdefault('istoriya_celey', []).append(
-        {'data': segodnya.isoformat(), 'cel': novaya, 'bylo': cel, 'prichina': prichina})
+        {'data': segodnya.isoformat(), 'cel': novaya, 'bylo': cel, 'prichina': prichina, 'rezhim': pravo})
     put_celi = papka / 'CEL.md'
     tekst, zamen = re.subn(r'(?m)^- Цель сейчас: .*$', f'- Цель сейчас: **{fmt(novaya)}**', chitat(put_celi), count=1)
     pisat(put_celi, tekst)
@@ -633,11 +734,11 @@ def cmd_tablo(a) -> int:
         dopisat_v_razdel(put_celi, 'Цель числом', f'- Цель сейчас: **{fmt(novaya)}**')
     dopisat_v_razdel(put_celi, 'История целей',
                      f'- {dmg(segodnya)} - {fmt(novaya)} - было {fmt(cel)}, {prichina}')
-    dopisat_v_razdel(papka / 'STRATEGY.md', 'Журнал решений',
+    dopisat_v_razdel(papka / ZHURNAL, 'Журнал решений',
                      f'- {dm(segodnya)} - цель поднята: {fmt(cel)} → {fmt(novaya)} ({prichina})')
     obnovit_otpechatki(papka, cikl, fayly=('CEL.md',))
     pisat_json(papka / 'cikl.json', cikl)
-    print(f'Новая цель записана: {fmt(cel)} → {fmt(novaya)}. Обновлены cikl.json, CEL.md и журнал в STRATEGY.md.')
+    print(f'Новая цель записана: {fmt(cel)} → {fmt(novaya)}. Обновлены cikl.json, CEL.md и журнал в ZHURNAL.md.')
     return 0
 
 
@@ -691,7 +792,8 @@ def sobrat_zadachi_md(papka: Path, den: date, dannye: dict) -> None:
         zametka = poslednyaya_zametka(z)
         if zametka and z['status'] != 'vzyata':
             status += f': {obrezat(zametka)}'
-        stroki.append(f'| {z["nomer"]} | {v_tablicu(z["chto"])} | {v_tablicu(z["pochemu"])} | '
+        pochemu = z['pochemu'] + (f' (решение №{z["reshenie"]})' if z.get('reshenie') else '')
+        stroki.append(f'| {z["nomer"]} | {v_tablicu(z["chto"])} | {v_tablicu(pochemu)} | '
                       f'{v_tablicu(z["ispolnitel"])} | {v_tablicu(status)} | {v_tablicu(z.get("gde", ""))} |')
     if not zadachi:
         stroki += ['', 'Задач пока нет.']
@@ -749,12 +851,22 @@ def cmd_zadacha(a) -> int:
         if len(pochemu) < 10:
             raise Oshibka('Параметр --pochemu обязателен: почему эта единица работы ведёт к цели. '
                           'Пары слов мало.')
+        cikl = prochitat_cikl(papka)
+        reshenie = next((r for r in cikl.get('resheniya', []) if r['nomer'] == a.reshenie), None)
+        if reshenie is None:
+            raise Oshibka(f'Решения №{a.reshenie} в журнале нет. Сначала запиши решение командой reshenie, '
+                          'потом бери по нему задачу.')
+        if reshenie.get('otkaz'):
+            raise Oshibka(f'По решению №{a.reshenie} человек ответил «нет». Задачи по нему не берутся.')
+        if zhdet_da(reshenie):
+            raise Oshibka(f'Решение №{a.reshenie} ждёт «да» человека ({DEYSTVIYA[reshenie["deystvie"]][0]}). '
+                          'Пока ответа нет, задачи по нему брать нельзя.')
         if len(zadachi) >= dannye['potolok']:
             raise Oshibka(f'Потолок дня - {dannye["potolok"]} {dannye["edinica"]}, взято уже {len(zadachi)}. '
                           'Сверх потолка задача не заводится. Снятая задача место не освобождает.')
         nomer = len(zadachi) + 1
         zadachi.append({
-            'nomer': nomer, 'chto': chto, 'pochemu': pochemu,
+            'nomer': nomer, 'chto': chto, 'pochemu': pochemu, 'reshenie': a.reshenie,
             'ispolnitel': odna_stroka(a.ispolnitel) or 'не назначен',
             'status': 'vzyata', 'gde': '',
             'istoriya': [{'vremya': metka, 'status': 'vzyata', 'zametka': ''}],
@@ -852,18 +964,38 @@ def cmd_itog(a) -> int:
     if zhdut:
         stroki += ['', '## Ждут человека', '']
         stroki += [f'- №{z["nomer"]} {z["chto"]} - {poslednyaya_zametka(z)}' for z in zhdut]
-    resheniya = [r for r in cikl.get('resheniya', []) if r['data'] == den.isoformat()]
+    vse_resheniya = cikl.get('resheniya', [])
+    zhdut_da = [r for r in vse_resheniya if zhdet_da(r)]
+    if zhdut_da:
+        stroki += ['', '## Ждёт вашего "да"', '',
+                   'Работа по этим решениям не начата. Ответьте в разговоре с агентом '
+                   'или строкой в `OT-CHELOVEKA.md`: «да №N» или «нет №N».', '']
+        stroki += [f'- №{r["nomer"]} {r["chto"]} ({opisanie_deystviya(r)}) - гипотеза: {r["gipoteza"]}'
+                   for r in zhdut_da]
+    resheniya = [r for r in vse_resheniya if r['data'] == den.isoformat()]
+    soobshayu = [f'- №{r["nomer"]} {r["chto"]} ({opisanie_deystviya(r)}) - гипотеза: {r["gipoteza"]}'
+                 for r in resheniya if r.get('rezhim') == 'sam_i_soobshaet' and not zhdet_da(r)]
+    soobshayu += [f'- цель поднята: {fmt(z["bylo"])} → {fmt(z["cel"])} ({z["prichina"]})'
+                  for z in cikl.get('istoriya_celey', [])
+                  if z['data'] == den.isoformat() and z.get('rezhim') == 'sam_i_soobshaet']
+    if soobshayu:
+        stroki += ['', '## Сделал сам, сообщаю', ''] + soobshayu
     if resheniya:
         stroki += ['', '## Решения дня', '']
         stroki += [f'- №{r["nomer"]} {r["chto"]} - гипотеза: {r["gipoteza"]} - '
                    f'сверить {dm(date.fromisoformat(r["sverit"]))}' for r in resheniya]
+    predlozheniya = [x for x in cikl.get('predlozheniya', []) if x['data'] == den.isoformat()]
+    if predlozheniya:
+        stroki += ['', '## Предложения человеку', '',
+                   'Идеи агента, как изменить сам цикл. Все предложения лежат в `PREDLOZHENIYA.md`.', '']
+        stroki += [f'- заметил: {x["zametil"]} - предлагаю: {x["predlagayu"]}' for x in predlozheniya]
     vyvod = (a.vyvod or '').strip()
     if vyvod:
         stroki += ['', '## Вывод главного агента', '', vyvod]
     stroki += ['', '_Файл пишет инструмент командой `itog`. «Готово» здесь - только то, что прошло приёмку._', '']
     pisat(papka_dnya(papka, den) / 'ITOG.md', '\n'.join(stroki))
     povtor = bool(dannye.get('itog_zapisan'))
-    dopisat_v_razdel(papka / 'STRATEGY.md', 'Итоги дней',
+    dopisat_v_razdel(papka / ZHURNAL, 'Итоги дней',
                      f'- {dm(den)} - {korotko}' + (' (итог пересчитан)' if povtor else ''))
     dannye['itog_zapisan'] = True
     pisat_json(put, dannye)
@@ -874,6 +1006,49 @@ def cmd_itog(a) -> int:
 
 
 # ---------- решения и сверка ----------
+
+def zhdet_da(reshenie: dict) -> bool:
+    return reshenie.get('rezhim') == 'posle_da' and not reshenie.get('da') and not reshenie.get('otkaz')
+
+
+def zhdet_sverki(reshenie: dict) -> bool:
+    """Сверять нужно решение, которое в работе: без итога, не ждёт «да» и не отклонено человеком."""
+    return reshenie.get('itog') is None and not zhdet_da(reshenie) and not reshenie.get('otkaz')
+
+
+def opisanie_deystviya(reshenie: dict) -> str:
+    kod = reshenie.get('deystvie')
+    tekst = DEYSTVIYA[kod][0].lower() if kod in DEYSTVIYA else 'вид действия не указан'
+    if reshenie.get('summa'):
+        tekst += f', сумма {fmt(reshenie["summa"])}'
+    return tekst
+
+
+def nomer_punkta(stroka: str):
+    m = re.match(r'^[-*+]\s+№(\d+)', stroka)
+    return int(m.group(1)) if m else None
+
+
+def sleduyushchiy_nomer(punkty: list) -> int:
+    nomera = [n for n in map(nomer_punkta, punkty) if n is not None]
+    return max(max(nomera, default=0), len(punkty)) + 1
+
+
+def spisok_otricatelnogo(papka: Path) -> str:
+    punkty = punkty_razdela(papka / 'OPYT.md', 'Что не работает')
+    if not punkty:
+        return 'Отрицательный опыт пока пуст: в OPYT.md нет записей «не работает».'
+    stroki = [f'Отрицательный опыт, записей - {len(punkty)}. С ним сверяется каждое решение:']
+    stroki += ['  ' + obrezat(re.sub(r'^[-*+]\s+', '', p), 170) for p in punkty]
+    return '\n'.join(stroki)
+
+
+def dopisat_ne_rabotaet(papka: Path, den: date, chto: str, cifra: str, hvost: str) -> int:
+    put = papka / 'OPYT.md'
+    nomer = sleduyushchiy_nomer(punkty_razdela(put, 'Что не работает'))
+    dopisat_v_razdel(put, 'Что не работает', f'- №{nomer} · {dmg(den)} - {chto} - {cifra} - {hvost}')
+    return nomer
+
 
 def cmd_reshenie(a) -> int:
     papka = papka_cikla(a)
@@ -890,14 +1065,52 @@ def cmd_reshenie(a) -> int:
                       'какой цифры ждёшь и к какому дню. «Должно сработать» гипотезой не считается.')
     if a.sverit <= segodnya:
         raise Oshibka(f'Дата сверки {dmg(a.sverit)} не позже дня решения. Сверка - это будущий день.')
+    if not a.deystvie:
+        raise Oshibka('Решение без вида действия не записывается. Добавь --deystvie <код>: к какому виду '
+                      f'действия из PRAVA.md оно относится. Коды: {", ".join(DEYSTVIYA)}. Значения: prava pokazat.')
+    if a.deystvie not in DEYSTVIYA:
+        raise Oshibka(f'Нет вида действия «{a.deystvie}». Есть: {", ".join(DEYSTVIYA)}.')
+    opyt = odna_stroka(a.opyt)
+    if len(opyt) < 10:
+        raise Oshibka('Решение без сверки с отрицательным опытом не записывается. Добавь --opyt: '
+                      '"совпадений нет" или "совпало с №…, условие возврата выполнено, потому что …".\n'
+                      + spisok_otricatelnogo(papka))
+    nazvanie = DEYSTVIYA[a.deystvie][0]
+    rezhim = cikl.get('prava', {}).get(a.deystvie, DEYSTVIYA[a.deystvie][1])
+    if rezhim == 'nikogda':
+        raise Oshibka(f'«{nazvanie}» по PRAVA.md - никогда. Решение не записано. Если считаешь это нужным, '
+                      'напиши человеку: predlozhenie --chto-zametil "…" --chto-predlagayu "…".')
     resheniya = cikl.setdefault('resheniya', [])
+    summa, pro_limit = None, ''
+    if a.deystvie == 'traty':
+        if a.summa is None or a.summa <= 0:
+            raise Oshibka('Для трат нужна сумма: --summa N. По ней инструмент сверяет дневной лимит из PRAVA.md.')
+        summa = akkuratno(a.summa)
+        limit = cikl.get('limit_trat', 0)
+        potracheno = sum(r.get('summa') or 0 for r in resheniya
+                         if r['data'] == segodnya.isoformat() and r.get('deystvie') == 'traty'
+                         and not zhdet_da(r) and not r.get('otkaz'))
+        if potracheno + summa > limit and rezhim != 'posle_da':
+            rezhim = 'posle_da'
+            pro_limit = (f' Сумма {fmt(summa)} вместе с уже потраченным сегодня ({fmt(potracheno)}) '
+                         f'выше дневного лимита {fmt(limit)}.')
     nomer = len(resheniya) + 1
     resheniya.append({'nomer': nomer, 'data': segodnya.isoformat(), 'chto': chto, 'gipoteza': gipoteza,
-                      'sverit': a.sverit.isoformat(), 'itog': None, 'sverki': []})
-    dopisat_v_razdel(papka / 'STRATEGY.md', 'Журнал решений',
-                     f'- №{nomer} · {dm(segodnya)} - {chto} - {gipoteza} - сверить {dm(a.sverit)} - ⏳')
+                      'sverit': a.sverit.isoformat(), 'itog': None, 'sverki': [],
+                      'deystvie': a.deystvie, 'rezhim': rezhim, 'summa': summa, 'opyt': opyt,
+                      'da': None, 'otkaz': None})
+    metka = f'{nazvanie.lower()}: {ZNACHENIYA_PRAV[rezhim]}' + (f', сумма {fmt(summa)}' if summa else '')
+    dopisat_v_razdel(papka / ZHURNAL, 'Журнал решений',
+                     f'- №{nomer} · {dm(segodnya)} - {chto} - {gipoteza} - сверить {dm(a.sverit)} - ⏳ '
+                     f'· {metka} · опыт: {opyt}')
     pisat_json(papka / 'cikl.json', cikl)
     print(f'Решение №{nomer} записано. Сверить {dm(a.sverit)}.')
+    if rezhim == 'posle_da':
+        print(f'«{nazvanie}» - только после «да».{pro_limit} Решение ждёт ответа человека: задачи по нему '
+              'брать нельзя. Оно попадёт в итог дня в блок «Ждёт вашего "да"».')
+    elif rezhim == 'sam_i_soobshaet':
+        print(f'«{nazvanie}» - делаешь сам и сообщаешь: решение попадёт в итог дня в блок «Сделал сам, сообщаю».')
+    print(spisok_otricatelnogo(papka))
     return 0
 
 
@@ -910,6 +1123,14 @@ def cmd_sverka(a) -> int:
         raise Oshibka(f'Решения №{a.nomer} в журнале нет.')
     if reshenie.get('itog') in ('da', 'net'):
         raise Oshibka(f'Решение №{a.nomer} уже сверено: {ZNAKI[reshenie["itog"]]}. Итог сверки не переписывается.')
+    if reshenie.get('otkaz'):
+        raise Oshibka(f'По решению №{a.nomer} человек ответил «нет»: сверять нечего.')
+    if zhdet_da(reshenie):
+        raise Oshibka(f'Решение №{a.nomer} ждёт «да» человека: работа по нему не начата, сверять нечего.')
+    urok = odna_stroka(a.urok)
+    if a.itog == 'net' and len(urok) < 10:
+        raise Oshibka('Итог «не сработало» записывается только с выводом: --urok "почему не сработало и при каком '
+                      'условии можно вернуться". Запись сразу попадёт в отрицательный опыт.')
     srok = date.fromisoformat(reshenie['sverit'])
     if segodnya < srok and not a.dosrochno:
         raise Oshibka(f'Сверка решения №{a.nomer} назначена на {dm(srok)}, а сегодня {dm(segodnya)}. '
@@ -933,10 +1154,19 @@ def cmd_sverka(a) -> int:
     else:
         reshenie['itog'] = a.itog
     reshenie['sverki'].append(zapis)
-    dopisat_v_razdel(papka / 'STRATEGY.md', 'Итоги сверки', stroka)
+    dopisat_v_razdel(papka / ZHURNAL, 'Итоги сверки', stroka)
+    nomer_opyta = None
+    if a.itog == 'net':
+        zapis['urok'] = urok
+        nomer_opyta = dopisat_ne_rabotaet(papka, segodnya, reshenie['chto'], cifry, f'{urok} (решение №{a.nomer})')
     pisat_json(papka / 'cikl.json', cikl)
     print(f'Сверка решения №{a.nomer} записана: {ZNAKI[a.itog]}.'
           + (f' Новая дата сверки {dm(date.fromisoformat(reshenie["sverit"]))}.' if a.itog == 'zhdem' else ''))
+    if a.itog == 'net':
+        print(f'В отрицательный опыт добавлена запись №{nomer_opyta}: OPYT.md, раздел «Что не работает, не возвращаться».')
+    if a.itog == 'da':
+        print('Если это подтвердилось уже на 2 единицах работы, запиши в положительный опыт: '
+              f'opyt rabotaet --chto "…" --cifra "…" --usloviya "…" --reshenie {a.nomer}')
     return 0
 
 
@@ -968,14 +1198,14 @@ def sobrat_flagi(papka: Path, cikl: dict, segodnya: date) -> list:
                      'Источник цифры сломан: цикл идёт вслепую, чинить источник - первое дело дня.')
 
     prosrocheno = [r for r in cikl.get('resheniya', [])
-                   if r.get('itog') is None and r['sverit'] < segodnya.isoformat()]
+                   if zhdet_sverki(r) and r['sverit'] < segodnya.isoformat()]
     if prosrocheno:
         spisok = ', '.join(f'№{r["nomer"]} (сверить {dm(date.fromisoformat(r["sverit"]))})' for r in prosrocheno)
         flagi.append(f'Решения с просроченной сверкой: {spisok}. Сверь каждое командой sverka.')
 
-    punkty = punkty_razdela(papka / 'STRATEGY.md', 'Что работает')
+    punkty = punkty_razdela(papka / 'OPYT.md', 'Что работает')
     if len(punkty) > PREDEL_CHTO_RABOTAET:
-        flagi.append(f'«Что работает» - {len(punkty)} пунктов, а предел {PREDEL_CHTO_RABOTAET}. '
+        flagi.append(f'«Что работает» в OPYT.md - {len(punkty)} пунктов, а предел {PREDEL_CHTO_RABOTAET}. '
                      'Оставь самое сильное по цифрам, остальное убери.')
 
     otsechka = date.fromisoformat(cikl['otsechka'])
@@ -1082,11 +1312,11 @@ def cmd_cel(a) -> int:
     zamenit_stroku_cel_md(papka, '- Цель сейчас: ', f'- Цель сейчас: **{fmt(novaya)}**', 'Цель числом')
     dopisat_v_razdel(papka / 'CEL.md', 'История целей',
                      f'- {dmg(segodnya)} - {fmt(novaya)} - было {fmt(bylo)}, человек: {prichina}')
-    dopisat_v_razdel(papka / 'STRATEGY.md', 'Журнал решений',
+    dopisat_v_razdel(papka / ZHURNAL, 'Журнал решений',
                      f'- {dm(segodnya)} - цель изменил человек: {fmt(bylo)} → {fmt(novaya)} ({prichina})')
     obnovit_otpechatki(papka, cikl, fayly=('CEL.md',))
     pisat_json(papka / 'cikl.json', cikl)
-    print(f'Цель записана: {fmt(bylo)} → {fmt(novaya)}. Обновлены cikl.json, CEL.md и журнал в STRATEGY.md.')
+    print(f'Цель записана: {fmt(bylo)} → {fmt(novaya)}. Обновлены cikl.json, CEL.md и журнал в ZHURNAL.md.')
     return 0
 
 
@@ -1109,11 +1339,164 @@ def cmd_otsechka(a) -> int:
     zamenit_stroku_cel_md(papka, '- Отсечка: ', f'- Отсечка: **{dmg(a.data)}**', 'Срок отсечки')
     dopisat_v_razdel(papka / 'CEL.md', 'История целей',
                      f'- {dmg(segodnya)} - срок отсечки: {dmg(bylo)} → {dmg(a.data)}, человек: {prichina}')
-    dopisat_v_razdel(papka / 'STRATEGY.md', 'Журнал решений',
+    dopisat_v_razdel(papka / ZHURNAL, 'Журнал решений',
                      f'- {dm(segodnya)} - срок отсечки изменил человек: {dmg(bylo)} → {dmg(a.data)} ({prichina})')
     obnovit_otpechatki(papka, cikl, fayly=('CEL.md',))
     pisat_json(papka / 'cikl.json', cikl)
-    print(f'Срок отсечки записан: {dmg(bylo)} → {dmg(a.data)}. Обновлены cikl.json, CEL.md и журнал в STRATEGY.md.')
+    print(f'Срок отсечки записан: {dmg(bylo)} → {dmg(a.data)}. Обновлены cikl.json, CEL.md и журнал в ZHURNAL.md.')
+    return 0
+
+
+def zamenit_punkt(put: Path, zagolovok: str, nomer: int, novaya_stroka: str) -> bool:
+    stroki = chitat(put).split('\n')
+    nachalo, konec = granicy_razdela(stroki, zagolovok)
+    if nachalo is None:
+        return False
+    for i in range(nachalo + 1, konec):
+        if nomer_punkta(stroki[i]) == nomer:
+            stroki[i] = novaya_stroka
+            pisat(put, '\n'.join(stroki))
+            return True
+    return False
+
+
+def cmd_opyt(a) -> int:
+    papka = papka_cikla(a)
+    put = papka / 'OPYT.md'
+    segodnya = a.data or date.today()
+    if a.chto_delat == 'pokazat':
+        for zagolovok in ('Что работает', 'Что не работает', 'Правила человека'):
+            punkty = punkty_razdela(put, zagolovok)
+            print(f'{zagolovok}: {len(punkty)}')
+            for punkt in punkty:
+                print('  ' + re.sub(r'^[-*+]\s+', '', punkt))
+        return 0
+    chto, cifra = odna_stroka(a.chto), odna_stroka(a.cifra)
+    if not chto:
+        raise Oshibka('Параметр --chto пустой: что именно делали?')
+    if not re.search(r'\d', cifra):
+        raise Oshibka('В --cifra нет ни одной цифры. Опыт записывается по фактам: что вышло в числах.')
+    hvost = f' (решение №{a.reshenie})' if a.reshenie else ''
+    if a.chto_delat == 'rabotaet':
+        usloviya = odna_stroka(a.usloviya)
+        if not usloviya:
+            raise Oshibka('Нужны условия: --usloviya "при каких условиях это сработало".')
+        punkty = punkty_razdela(put, 'Что работает')
+        stroka = f'{chto} - {cifra} - замер {dmg(segodnya)} - условия: {usloviya}{hvost}'
+        if a.vmesto is not None:
+            if not zamenit_punkt(put, 'Что работает', a.vmesto, f'- №{a.vmesto} · {stroka}'):
+                raise Oshibka(f'Пункта №{a.vmesto} в «Что работает» нет. Список: opyt pokazat.')
+            print(f'«Что работает»: пункт №{a.vmesto} вытеснен новым. Пунктов - {len(punkty)}.')
+            return 0
+        if len(punkty) >= PREDEL_CHTO_RABOTAET:
+            raise Oshibka(f'В «Что работает» уже {len(punkty)} пунктов, предел {PREDEL_CHTO_RABOTAET}. '
+                          'Новый сильный вытесняет самый слабый: добавь --vmesto N. Список: opyt pokazat.')
+        nomer = sleduyushchiy_nomer(punkty)
+        dopisat_v_razdel(put, 'Что работает', f'- №{nomer} · {stroka}')
+        print(f'«Что работает»: записан пункт №{nomer}. Пунктов - {len(punkty) + 1} из {PREDEL_CHTO_RABOTAET}.')
+        return 0
+    pochemu, uslovie = odna_stroka(a.pochemu), odna_stroka(a.vernutsya_esli)
+    if not pochemu or not uslovie:
+        raise Oshibka('Нужны и причина, и условие возврата: --pochemu "почему не сработало" '
+                      '--vernutsya-esli "при каком условии можно попробовать снова".')
+    nomer = dopisat_ne_rabotaet(papka, segodnya, chto, cifra,
+                                f'почему: {pochemu} - вернуться, если: {uslovie}{hvost}')
+    print(f'«Что не работает, не возвращаться»: записан пункт №{nomer}. Этот раздел только растёт.')
+    return 0
+
+
+def cmd_prava(a) -> int:
+    papka = papka_cikla(a)
+    cikl = prochitat_cikl(papka)
+    prava = cikl.setdefault('prava', {kod: opisanie[1] for kod, opisanie in DEYSTVIYA.items()})
+    if a.chto_delat == 'pokazat':
+        print('Полномочия главного агента (PRAVA.md):')
+        for kod, (nazvanie, po_umolchaniyu, menyaetsya) in DEYSTVIYA.items():
+            znachenie = prava.get(kod, po_umolchaniyu)
+            print(f'  {kod} - {nazvanie}: {ZNACHENIYA_PRAV[znachenie]} ({znachenie})'
+                  + ('' if menyaetsya else ', не меняется'))
+        print(f'Лимит трат в день: {fmt(cikl.get("limit_trat", 0))}. Сверх лимита - только после «да».')
+        return 0
+    segodnya = a.data or date.today()
+    prichina = odna_stroka(a.prichina)
+    if len(prichina) < 5:
+        raise Oshibka('Нужна причина словами человека: --prichina "почему полномочия меняются".')
+    if not a.deystvie and a.limit_trat is None:
+        raise Oshibka('Что меняем? --deystvie <код> --znachenie <значение> или --limit-trat N.')
+    izmeneniya = []
+    if a.deystvie:
+        if not a.znachenie:
+            raise Oshibka('Нужно новое значение: --znachenie sam | sam_i_soobshaet | posle_da | nikogda.')
+        proverit_pravo(a.deystvie, a.znachenie)
+        bylo = prava.get(a.deystvie, DEYSTVIYA[a.deystvie][1])
+        if bylo != a.znachenie:
+            prava[a.deystvie] = a.znachenie
+            izmeneniya.append(f'«{DEYSTVIYA[a.deystvie][0]}»: {ZNACHENIYA_PRAV[bylo]} → {ZNACHENIYA_PRAV[a.znachenie]}')
+    if a.limit_trat is not None:
+        if a.limit_trat < 0:
+            raise Oshibka('Лимит трат в день не может быть меньше 0.')
+        bylo = cikl.get('limit_trat', 0)
+        if bylo != akkuratno(a.limit_trat):
+            cikl['limit_trat'] = akkuratno(a.limit_trat)
+            izmeneniya.append(f'лимит трат в день: {fmt(bylo)} → {fmt(a.limit_trat)}')
+    if not izmeneniya:
+        print('Полномочия уже такие: менять нечего.')
+        return 0
+    tekst = '; '.join(izmeneniya)
+    cikl.setdefault('istoriya_prav', []).append({'data': segodnya.isoformat(), 'chto': f'{tekst} - человек: {prichina}'})
+    pisat(papka / 'PRAVA.md', tekst_prava_md(cikl))
+    dopisat_v_razdel(papka / ZHURNAL, 'Журнал решений',
+                     f'- {dm(segodnya)} - полномочия изменил человек: {tekst} ({prichina})')
+    obnovit_otpechatki(papka, cikl, fayly=('PRAVA.md',))
+    pisat_json(papka / 'cikl.json', cikl)
+    print(f'Полномочия изменены: {tekst}. Обновлены cikl.json, PRAVA.md и журнал в ZHURNAL.md.')
+    return 0
+
+
+def cmd_da(a) -> int:
+    papka = papka_cikla(a)
+    cikl = prochitat_cikl(papka)
+    segodnya = a.data or date.today()
+    reshenie = next((r for r in cikl.get('resheniya', []) if r['nomer'] == a.nomer), None)
+    if reshenie is None:
+        raise Oshibka(f'Решения №{a.nomer} в журнале нет.')
+    if reshenie.get('rezhim') != 'posle_da':
+        raise Oshibka(f'Решение №{a.nomer} не ждёт «да»: по PRAVA.md оно в полномочиях агента.')
+    if reshenie.get('da') or reshenie.get('otkaz'):
+        raise Oshibka(f'По решению №{a.nomer} человек уже ответил. Ответ не переписывается.')
+    slovo = 'нет' if a.otkaz else 'да'
+    istochnik = odna_stroka(a.istochnik) or 'слова человека в разговоре'
+    if 'OT-CHELOVEKA' in istochnik.upper():
+        put = papka / 'OT-CHELOVEKA.md'
+        tekst = chitat(put) if put.exists() else ''
+        if not re.search(r'(?i)(?<![а-яё])%s\s*№\s*%d(?!\d)' % (slovo, a.nomer), tekst):
+            raise Oshibka(f'В OT-CHELOVEKA.md нет строки «{slovo} №{a.nomer}». Ответ человека записывается '
+                          'только по его словам.')
+    zapis = {'data': segodnya.isoformat(), 'istochnik': istochnik}
+    reshenie['otkaz' if a.otkaz else 'da'] = zapis
+    dopisat_v_razdel(papka / ZHURNAL, 'Журнал решений',
+                     f'- {dm(segodnya)} - «{slovo}» человека на решение №{a.nomer} (источник: {istochnik})')
+    pisat_json(papka / 'cikl.json', cikl)
+    if a.otkaz:
+        print(f'Записано «нет» человека на решение №{a.nomer}. Решение закрыто, задачи по нему не берутся.')
+    else:
+        print(f'Записано «да» человека на решение №{a.nomer}. Теперь по нему можно брать задачи.')
+    return 0
+
+
+def cmd_predlozhenie(a) -> int:
+    papka = papka_cikla(a)
+    cikl = prochitat_cikl(papka)
+    segodnya = a.data or date.today()
+    zametil, predlagayu = odna_stroka(a.chto_zametil), odna_stroka(a.chto_predlagayu)
+    if len(zametil) < 5 or len(predlagayu) < 5:
+        raise Oshibka('Нужны обе части: --chto-zametil "…" и --chto-predlagayu "…".')
+    cikl.setdefault('predlozheniya', []).append(
+        {'data': segodnya.isoformat(), 'zametil': zametil, 'predlagayu': predlagayu})
+    dopisat_v_razdel(papka / 'PREDLOZHENIYA.md', 'Предложения',
+                     f'- {dmg(segodnya)} - заметил: {zametil} - предлагаю: {predlagayu}')
+    pisat_json(papka / 'cikl.json', cikl)
+    print('Предложение записано в PREDLOZHENIYA.md и попадёт в итог дня. Решает человек.')
     return 0
 
 
@@ -1126,7 +1509,8 @@ def cmd_podtverdit(a) -> int:
         raise Oshibka('Нужна причина словами человека: --prichina "что изменил и зачем".')
     izmeneno = izmeneno_v_obhod(papka, cikl)
     if not izmeneno:
-        print('Подтверждать нечего: AGENT.md, CEL.md и cikl.json совпадают с последней записью инструмента.')
+        print('Подтверждать нечего: AGENT.md, CEL.md, KAK-DUMAT.md, PRAVA.md и cikl.json совпадают '
+              'с последней записью инструмента.')
         return 0
     cel = cikl['cel']
     cel_md = cel_iz_md(papka)
@@ -1139,6 +1523,16 @@ def cmd_podtverdit(a) -> int:
                       'Запиши нужный срок командой: otsechka --data ГГГГ-ММ-ДД --prichina "…".')
     if cel <= 0 or (cikl.get('maksimum') is not None and cel > cikl['maksimum']):
         raise Oshibka('Цель в cikl.json должна быть больше 0 и не выше верхней границы шкалы.')
+    try:
+        prava_sovpadayut = chitat(papka / 'PRAVA.md') == tekst_prava_md(cikl)
+        for kod, znachenie in cikl.get('prava', {}).items():
+            proverit_pravo(kod, znachenie)
+    except (OSError, Oshibka):
+        prava_sovpadayut = False
+    if not prava_sovpadayut:
+        raise Oshibka('Полномочия в PRAVA.md и в cikl.json расходятся или изменены руками. Руками их не правят. '
+                      'Запиши нужное командой: prava izmenit --deystvie <код> --znachenie <значение> --prichina "…" - '
+                      'она соберёт PRAVA.md заново.')
     istoriya = cikl.setdefault('istoriya_celey', [])
     if not istoriya or istoriya[-1]['cel'] != cel:
         istoriya.append({'data': segodnya.isoformat(), 'cel': cel,
@@ -1149,11 +1543,11 @@ def cmd_podtverdit(a) -> int:
     cikl['cel_cheloveka'] = cel
     cikl.setdefault('pravki', []).append(
         {'data': segodnya.isoformat(), 'izmeneno': izmeneno, 'prichina': prichina})
-    dopisat_v_razdel(papka / 'STRATEGY.md', 'Журнал решений',
+    dopisat_v_razdel(papka / ZHURNAL, 'Журнал решений',
                      f'- {dm(segodnya)} - правка человека ({", ".join(izmeneno)}): {prichina}')
     obnovit_otpechatki(papka, cikl)
     pisat_json(papka / 'cikl.json', cikl)
-    print(f'Правка человека подтверждена: {", ".join(izmeneno)}. Запись добавлена в журнал STRATEGY.md.')
+    print(f'Правка человека подтверждена: {", ".join(izmeneno)}. Запись добавлена в журнал ZHURNAL.md.')
     return 0
 
 
@@ -1180,7 +1574,6 @@ def sobrat_razbor() -> Razbor:
     p.add_argument('--istochnik', required=True, help='где лежит цифра и какой командой её прочитать')
     p.add_argument('--otsechka', required=True, type=data_arg, metavar='ГГГГ-ММ-ДД',
                    help='день, когда человек выключит цикл, если результата нет')
-    p.add_argument('--u-cheloveka', required=True, dest='u_cheloveka', help='что остаётся у человека')
     p.add_argument('--auditoriya', default='', help='для кого работаем, если не сказано в направлении')
     p.add_argument('--ispolniteli', default='отдельный исполнитель на каждую единицу работы',
                    help='кто исполнители и что они умеют')
@@ -1189,6 +1582,16 @@ def sobrat_razbor() -> Razbor:
                    help='где лежат сведения о деле: цены, условия, контакт для заявки, прошлые удачные работы')
     p.add_argument('--kuda-itog', dest='kuda_itog', default='в файл ITOG.md в папке дня',
                    help='куда слать итог дня человеку')
+    p.add_argument('--zveno', action='append', metavar='"название | цифра | где взять"',
+                   help='звено цепочки результата; параметр повторяется на каждое звено')
+    p.add_argument('--porog', default='не заданы: до ответа человека новое идёт только малой пробой, без расширения',
+                   help='пороги «доказал или не доказал»: сколько и за какой срок')
+    p.add_argument('--srok-bez-cifry', dest='srok_bez_cifry', type=int, default=SROK_BEZ_CIFRY,
+                   help=f'через сколько дней работа без цифры снимается, по умолчанию {SROK_BEZ_CIFRY}')
+    p.add_argument('--prava', action='append', metavar='код=значение',
+                   help='полномочие, отличное от значения по умолчанию; параметр повторяется')
+    p.add_argument('--limit-trat', dest='limit_trat', type=chislo_arg, default=0,
+                   help='лимит трат в день, по умолчанию 0: любая трата только после «да»')
     p.add_argument('--maksimum', type=chislo_arg,
                    help='верхняя граница шкалы, если она есть (для доли в процентах - 100)')
     p.add_argument('--data', type=data_arg, metavar='ГГГГ-ММ-ДД', help='день создания, по умолчанию сегодня')
@@ -1216,6 +1619,10 @@ def sobrat_razbor() -> Razbor:
     p.add_argument('--chto', required=True, help='что решил')
     p.add_argument('--gipoteza', required=True, help='какой цифры ждёшь и почему')
     p.add_argument('--sverit', type=data_arg, metavar='ГГГГ-ММ-ДД', help='когда сверить с цифрами (обязательно)')
+    p.add_argument('--deystvie', help='вид действия из PRAVA.md (обязательно): ' + ', '.join(DEYSTVIYA))
+    p.add_argument('--opyt', default='', help='с чем из отрицательного опыта сверил (обязательно): '
+                   '"совпадений нет" или "совпало с №…, условие возврата выполнено, потому что …"')
+    p.add_argument('--summa', type=chislo_arg, help='для действия traty: сумма траты')
     p.set_defaults(delo=cmd_reshenie)
 
     p = obshee(komandy.add_parser('sverka', help='записать итог сверки решения'))
@@ -1225,6 +1632,8 @@ def sobrat_razbor() -> Razbor:
     p.add_argument('--sverit', type=data_arg, metavar='ГГГГ-ММ-ДД',
                    help=f'для zhdem: новая дата сверки, по умолчанию через {PERENOS_SVERKI_DNEY} дня')
     p.add_argument('--dosrochno', action='store_true', help='сверить раньше назначенного срока')
+    p.add_argument('--urok', default='', help='для net (обязательно): почему не сработало и при каком условии '
+                   'можно вернуться; запись попадёт в отрицательный опыт')
     p.set_defaults(delo=cmd_sverka)
 
     z = komandy.add_parser('zadacha', help='задачи исполнителей: vzyat и status')
@@ -1232,6 +1641,7 @@ def sobrat_razbor() -> Razbor:
     p = obshee(deystviya.add_parser('vzyat', help='взять единицу работы, печатает номер задачи'))
     p.add_argument('--chto', required=True, help='что берём')
     p.add_argument('--pochemu', required=True, help='почему это ведёт к цели')
+    p.add_argument('--reshenie', required=True, type=int, help='номер решения из журнала, по которому берётся задача')
     p.add_argument('--ispolnitel', default='', help='кто делает')
     p.set_defaults(delo=cmd_zadacha)
     p = obshee(deystviya.add_parser('status', help='сменить статус задачи'))
@@ -1243,6 +1653,56 @@ def sobrat_razbor() -> Razbor:
 
     p = obshee(komandy.add_parser('otkryto', help='сколько задач дня не закрыто'))
     p.set_defaults(delo=cmd_otkryto)
+
+    o = komandy.add_parser('opyt', help='опыт: rabotaet, ne-rabotaet, pokazat')
+    vidy = o.add_subparsers(dest='chto_delat', required=True, metavar='<действие>')
+    p = obshee(vidy.add_parser('rabotaet', help='записать в «Что работает»: до 8 пунктов'), 'дата замера, по умолчанию сегодня')
+    p.add_argument('--chto', required=True, help='что делали')
+    p.add_argument('--cifra', required=True, help='какая цифра вышла')
+    p.add_argument('--usloviya', required=True, help='при каких условиях сработало')
+    p.add_argument('--reshenie', type=int, help='номер решения, из сверки которого запись')
+    p.add_argument('--vmesto', type=int, help='номер пункта, который новый вытесняет, когда пунктов уже 8')
+    p.set_defaults(delo=cmd_opyt)
+    p = obshee(vidy.add_parser('ne-rabotaet', help='записать в «Что не работает, не возвращаться»'),
+               'дата записи, по умолчанию сегодня')
+    p.add_argument('--chto', required=True, help='что делали')
+    p.add_argument('--cifra', required=True, help='какая цифра вышла')
+    p.add_argument('--pochemu', required=True, help='почему не сработало')
+    p.add_argument('--vernutsya-esli', dest='vernutsya_esli', required=True, help='при каком условии можно вернуться')
+    p.add_argument('--reshenie', type=int, help='номер решения, из сверки которого запись')
+    p.set_defaults(delo=cmd_opyt)
+    p = obshee(vidy.add_parser('pokazat', help='показать весь опыт'))
+    p.set_defaults(delo=cmd_opyt)
+
+    pr = komandy.add_parser('prava', help='полномочия: pokazat, izmenit')
+    vidy = pr.add_subparsers(dest='chto_delat', required=True, metavar='<действие>')
+    p = obshee(vidy.add_parser('pokazat', help='показать полномочия и лимит трат'))
+    p.set_defaults(delo=cmd_prava)
+    p = obshee(vidy.add_parser(
+        'izmenit', help='человек меняет полномочие; только в разговоре с ним',
+        description='Меняет полномочие по слову человека: пишет cikl.json, собирает PRAVA.md заново и дописывает '
+                    'строку в журнал. Только в разговоре с человеком. В круге по расписанию не запускать.'),
+        'день правки, по умолчанию сегодня')
+    p.add_argument('--deystvie', help='код вида действия: ' + ', '.join(DEYSTVIYA))
+    p.add_argument('--znachenie', help='новое значение: ' + ', '.join(ZNACHENIYA_PRAV))
+    p.add_argument('--limit-trat', dest='limit_trat', type=chislo_arg, help='новый лимит трат в день')
+    p.add_argument('--prichina', required=True, help='почему полномочия меняются, словами человека')
+    p.set_defaults(delo=cmd_prava)
+
+    p = obshee(komandy.add_parser(
+        'da', help='ответ человека на решение, которое ждёт «да»',
+        description='Записывает ответ человека на решение, которое ждёт «да». Запускается в разговоре с человеком '
+                    'или по его строке «да №N» в OT-CHELOVEKA.md: тогда --istochnik "OT-CHELOVEKA.md", '
+                    'и инструмент проверит, что такая строка в файле есть.'), 'день ответа, по умолчанию сегодня')
+    p.add_argument('--nomer', required=True, type=int, help='номер решения')
+    p.add_argument('--istochnik', default='', help='откуда ответ; по умолчанию слова человека в разговоре')
+    p.add_argument('--otkaz', action='store_true', help='человек ответил «нет»: решение закрывается')
+    p.set_defaults(delo=cmd_da)
+
+    p = obshee(komandy.add_parser('predlozhenie', help='предложение человеку, как изменить сам цикл'))
+    p.add_argument('--chto-zametil', dest='chto_zametil', required=True, help='что заметил')
+    p.add_argument('--chto-predlagayu', dest='chto_predlagayu', required=True, help='что предлагаешь')
+    p.set_defaults(delo=cmd_predlozhenie)
 
     p = obshee(komandy.add_parser('itog', help='записать итог дня'))
     p.add_argument('--vyvod', default='', help='короткий вывод главного агента: что понял и что проверить человеку')
@@ -1270,7 +1730,7 @@ def sobrat_razbor() -> Razbor:
     p.add_argument('--segodnya', type=data_arg, metavar='ГГГГ-ММ-ДД', help='день правки, по умолчанию сегодня')
     p.set_defaults(delo=cmd_otsechka)
 
-    p = obshee(komandy.add_parser('podtverdit', help='человек подтверждает свою правку AGENT.md'),
+    p = obshee(komandy.add_parser('podtverdit', help='человек подтверждает свою правку AGENT.md или KAK-DUMAT.md'),
                'день правки, по умолчанию сегодня')
     p.add_argument('--prichina', required=True, help='что изменил человек и зачем, его словами')
     p.set_defaults(delo=cmd_podtverdit)
