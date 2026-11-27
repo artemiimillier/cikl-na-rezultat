@@ -67,7 +67,7 @@ class Osnova(unittest.TestCase):
         return slova[slova.index('--data') + 1] if '--data' in slova else date.today().isoformat()
 
     def zapolnit_plan(self, den):
-        """Отвечает на 6 вопросов плана: заменяет подсказки шаблона текстом."""
+        """Отвечает на 5 вопросов плана: заменяет подсказки шаблона текстом."""
         put = self.papka / 'den' / str(den) / 'PLAN.md'
         if put.exists():
             tekst = re.sub(r'(?m)^_Подсказка, замени своим ответом.*$', 'Ответ с цифрой: 42.', put.read_text(encoding='utf-8'))
@@ -81,14 +81,14 @@ class Osnova(unittest.TestCase):
                 cikl.main(['den', '--papka', str(self.papka), '--data', str(den), '--siloy'])
         self.zapolnit_plan(den)
 
-    def init(self, cel=500, potolok=3, otsechka='2025-06-01', dop=()):
+    def init(self, cel=500, potolok=3, shag=100, dop=()):
         self._sluzhebnoe = None
         return self.zapusk(
             'init', '--napravlenie', 'статьи блога для владельцев малого бизнеса',
             '--rol', 'главный редактор', '--metrika', 'посетители из поиска в день',
             '--cel', cel, '--edinica', 'статей', '--potolok', potolok,
             '--istochnik', 'счётчик сайта, команда python3 schitat.py',
-            '--otsechka', otsechka,
+            '--shag', shag,
             '--zveno', 'показы в поиске | показы в день | кабинет поиска',
             '--zveno', 'переходы | визиты из поиска в день | счётчик сайта',
             '--porog', 'проба доказала, если за 14 дней статья даёт от 20 визитов в день',
@@ -121,7 +121,7 @@ class Osnova(unittest.TestCase):
         return (self.papka / 'ZHURNAL.md').read_text(encoding='utf-8')
 
     def opyt(self):
-        return (self.papka / 'OPYT.md').read_text(encoding='utf-8')
+        return (self.papka / 'EXPERIENCE.md').read_text(encoding='utf-8')
 
     def razdel_opyta(self, zagolovok):
         stroki = self.opyt().split('\n')
@@ -150,8 +150,8 @@ class Init(Osnova):
     def test_init_sozdaet_postoyannye_dokumenty(self):
         kod, tekst = self.init()
         self.assertEqual(kod, 0, tekst)
-        dokumenty = ('AGENT.md', 'CEL.md', 'KAK-DUMAT.md', 'OPYT.md', 'INSTRUMENTY.md', 'PRAVA.md', 'ZHURNAL.md',
-                     'OT-CHELOVEKA.md', 'PREDLOZHENIYA.md')
+        dokumenty = ('AGENT.md', 'GOALS.md', 'THINKING.md', 'EXPERIENCE.md', 'TOOLS.md', 'PERMISSIONS.md', 'ZHURNAL.md',
+                     'OT-CHELOVEKA.md', 'PREDLOZHENIYA.md', 'podchinennye/SPISOK.md', 'podchinennye/ispolnitel.md')
         for imya in dokumenty + ('zamery/ryad.jsonl', 'cikl.json'):
             self.assertTrue((self.papka / imya).exists(), imya)
         agent = (self.papka / 'AGENT.md').read_text(encoding='utf-8')
@@ -163,23 +163,48 @@ class Init(Osnova):
         dannye = self.cikl_json()
         self.assertEqual(dannye['cel'], 500)
         self.assertEqual(dannye['potolok'], 3)
-        self.assertEqual(dannye['otsechka'], '2025-06-01')
-        self.assertIn('**500**', (self.papka / 'CEL.md').read_text(encoding='utf-8'))
+        self.assertEqual(dannye['shag'], 100)
+        self.assertNotIn('otsechka', dannye)
+        goals = (self.papka / 'GOALS.md').read_text(encoding='utf-8')
+        self.assertIn('- Цель сейчас: **500**', goals)
+        self.assertIn('- План целей: 500 → 600 → 700 → …, шаг **100**', goals)
+        for razdel in ('Какой должна быть цель', 'Сколько сегодня'):
+            self.assertIn('## ' + razdel, goals)
+        self.assertNotIn('тсечк', goals)
         for razdel in ('Журнал решений', 'Итоги сверки', 'Итоги дней'):
             self.assertIn('## ' + razdel, self.strategiya())
-        for razdel in ('Что работает (до 8 пунктов)', 'Что не работает, не возвращаться', 'Правила человека'):
-            self.assertIn('## ' + razdel, self.opyt())
-        kak_dumat = (self.papka / 'KAK-DUMAT.md').read_text(encoding='utf-8')
-        self.assertEqual(len(re.findall(r'(?m)^\d\. \*\*', kak_dumat)), 6, '6 вопросов круга')
+        razdely_opyta = re.findall(r'(?m)^## (.+)$', self.opyt())
+        self.assertEqual(razdely_opyta, ['Ключевой опыт и знания', 'Гипотезы в тестировании',
+                                         'Гипотезы, которые не сработали'], 'опыт в 3 частях')
+        self.assertIn('## Постоянные правила', (self.papka / 'OT-CHELOVEKA.md').read_text(encoding='utf-8'))
+        kak_dumat = (self.papka / 'THINKING.md').read_text(encoding='utf-8')
+        voprosy = re.findall(r'(?m)^\d\. \*\*(.+?)\*\*', kak_dumat)
+        self.assertEqual(len(voprosy), 5, '5 вопросов круга')
+        self.assertEqual(voprosy[0], 'Кто уже достигал такого результата?')
+        self.assertNotIn('узко', kak_dumat)
         self.assertIn('| 2 | переходы | визиты из поиска в день | счётчик сайта |', kak_dumat)
         self.assertIn('проба доказала, если за 14 дней статья даёт от 20 визитов в день', kak_dumat)
         self.assertIn('Работа, которая 14 дней не даёт цифру', kak_dumat)
-        self.assertIn('| 1 | кабинет поиска |', (self.papka / 'INSTRUMENTY.md').read_text(encoding='utf-8'))
-        prava = (self.papka / 'PRAVA.md').read_text(encoding='utf-8')
+        tools = (self.papka / 'TOOLS.md').read_text(encoding='utf-8')
+        self.assertIn('| 1 | кабинет поиска |', tools)
+        self.assertIn('Инструменты - это MCP', tools)
+        self.assertNotIn('| Цифра вклада |', tools, 'агенты цикла - не инструменты')
+        spisok = (self.papka / 'podchinennye' / 'SPISOK.md').read_text(encoding='utf-8')
+        self.assertIn('| исполнитель | отдельный исполнитель на каждую единицу работы |', spisok)
+        prava = (self.papka / 'PERMISSIONS.md').read_text(encoding='utf-8')
         self.assertIn('| Выкладка наружу | `vykladka` | только после «да» (`posle_da`) | да |', prava)
         self.assertIn('| Удаление, доступы | `udalenie_dostupy` | никогда (`nikogda`) | не меняется |', prava)
+        self.assertIn('| Менять агентов, которыми цикл управляет, и заводить новых | `perepisat_agenta` | '
+                      'делает сам (`sam`) | да |', prava)
+        self.assertIn('| Менять самого себя: свой промпт, цель вниз, способ думать, полномочия | `svoy_cikl` | '
+                      'никогда (`nikogda`) | не меняется |', prava)
+        self.assertNotIn('сообщает', prava, '3 уровня: сам, после «да», никогда')
         self.assertEqual(dannye['prava']['vybor_raboty'], 'sam')
-        self.assertEqual(dannye['versiya'], 2)
+        self.assertEqual(dannye['prava']['podnyat_cel'], 'sam')
+        self.assertEqual(dannye['versiya'], 3)
+        for imya in dokumenty:
+            self.assertIsNone(re.search(r'главн\w* агент', (self.papka / imya).read_text(encoding='utf-8').lower()),
+                              f'{imya}: «главный агент» теперь «цикл»')
 
     def test_init_ne_perezapisyvaet_papku(self):
         self.init()
@@ -190,10 +215,20 @@ class Init(Osnova):
         self.assertEqual((self.papka / 'AGENT.md').read_text(encoding='utf-8'), bylo)
         self.assertEqual(self.cikl_json()['cel'], 500)
 
-    def test_init_otkazyvaet_bez_buduschey_otsechki(self):
-        kod, tekst = self.init(otsechka='2025-03-01')
+    def test_init_otkazyvaet_bez_shaga_plana(self):
+        kod, tekst = self.init(shag=0)
         self.assertEqual(kod, 1)
+        self.assertIn('Шаг плана целей', tekst)
         self.assertFalse((self.papka / 'cikl.json').exists())
+
+    def test_papka_prezhney_versii(self):
+        self.papka.mkdir()
+        (self.papka / 'cikl.json').write_text('{}', encoding='utf-8')
+        (self.papka / 'CEL.md').write_text('# Цель цикла\n', encoding='utf-8')
+        kod, tekst = self.zapusk('tablo', '--data', SOZDAN)
+        self.assertEqual(kod, 1)
+        self.assertIn('создана прежней версией', tekst)
+        self.assertIn('init', tekst)
 
     def test_vse_dokumenty_posle_pervogo_kruga(self):
         self.init()
@@ -204,7 +239,7 @@ class Init(Osnova):
                     '--pochemu', 'запрос с высоким спросом, отвечает цели')
         self.do_gotovogo(den, 1)
         self.assertEqual(self.zapusk('itog', '--data', den)[0], 0)
-        dokumenty = ('AGENT.md', 'CEL.md', 'KAK-DUMAT.md', 'OPYT.md', 'INSTRUMENTY.md', 'PRAVA.md',
+        dokumenty = ('AGENT.md', 'GOALS.md', 'THINKING.md', 'EXPERIENCE.md', 'TOOLS.md', 'PERMISSIONS.md',
                      'zamery/ryad.jsonl', 'ZHURNAL.md', 'OT-CHELOVEKA.md', 'PREDLOZHENIYA.md', 'cikl.json',
                      'den/2025-03-02/PLAN.md', 'den/2025-03-02/ZADACHI.md', 'den/2025-03-02/ITOG.md')
         for imya in dokumenty:
@@ -281,19 +316,24 @@ class Tablo(Osnova):
         super().setUp()
         self.init()
 
-    def test_srednee_luchshiy_i_novaya_cel(self):
+    def test_srednee_luchshiy_i_sleduyushchaya_cel(self):
         self.zamery(date(2025, 3, 3), self.NEDELYA)
         tablo = cikl.poschitat_tablo(self.cikl_json(), cikl.prochitat_ryad(self.papka), self.SEGODNYA)
         self.assertEqual(tablo['srednee'], 1625)
+        self.assertEqual(round(tablo['srednee_kratko'], 2), 1558.33)
+        self.assertEqual(tablo['izvestno_kratko'], 3)
         self.assertEqual(tablo['luchshiy'], 1900)
         self.assertEqual(tablo['vchera'], 1500)
-        self.assertEqual(tablo['novaya'], 2400)
-        self.assertEqual(tablo['do_otsechki'], 83)
+        self.assertEqual(tablo['novaya'], 600, 'план целей: цель + шаг, а не 1,25 × лучшее')
+        self.assertEqual(tablo['cel_stoit'], 9)
         kod, tekst = self.zapusk('tablo', '--data', self.SEGODNYA)
         self.assertEqual(kod, 0)
+        self.assertIn('Цель 500 стоит с 01.03: 9 дн. План целей: 500 → 600 → 700 → …, шаг 100.', tekst)
+        self.assertIn('Среднее за 3 дня: 1 558,33', tekst)
         self.assertIn('Среднее за 7 дней: 1 625 - 325% цели', tekst)
         self.assertIn('Лучший день: 1 900 (03.03)', tekst)
-        self.assertIn('новая цель 2 400', tekst)
+        self.assertIn('следующая цель 600 (цель 500 + шаг 100)', tekst)
+        self.assertNotIn('тсечк', tekst)
         self.assertEqual(self.cikl_json()['cel'], 500, 'без --primenit цель не меняется')
 
     def test_primenit_zapisyvaet_cel_v_tri_mesta(self):
@@ -301,29 +341,44 @@ class Tablo(Osnova):
         kod, tekst = self.zapusk('tablo', '--data', self.SEGODNYA, '--primenit')
         self.assertEqual(kod, 0, tekst)
         dannye = self.cikl_json()
-        self.assertEqual(dannye['cel'], 2400)
+        self.assertEqual(dannye['cel'], 600)
         self.assertEqual(dannye['cel_cheloveka'], 500)
         self.assertEqual(dannye['istoriya_celey'][-1]['bylo'], 500)
-        cel_md = (self.papka / 'CEL.md').read_text(encoding='utf-8')
-        self.assertIn('- Цель сейчас: **2 400**', cel_md)
-        self.assertIn('- 10.03.2025 - 2 400 - было 500', cel_md)
-        self.assertIn('- 10.03 - цель поднята: 500 → 2 400', self.razdel('Журнал решений'))
+        cel_md = (self.papka / 'GOALS.md').read_text(encoding='utf-8')
+        self.assertIn('- Цель сейчас: **600**', cel_md)
+        self.assertIn('- План целей: 600 → 700 → 800 → …, шаг **100**', cel_md)
+        self.assertIn('- 10.03.2025 - 600 - было 500, план целей', cel_md)
+        self.assertIn('- 10.03 - цель поднята: 500 → 600', self.razdel('Журнал решений'))
         self.assertFalse(self.est_flag(self.SEGODNYA, 'в обход'), 'запись цели инструментом - не правка в обход')
 
-    def test_okruglenie_po_razmeru_celi(self):
-        self.assertEqual(cikl.novaya_cel(500, 1625, 1900), 2400)
-        self.assertEqual(cikl.novaya_cel(100, 100, 100), 200)
-        self.assertEqual(cikl.novaya_cel(50, 60, 70), 90)
-        self.assertEqual(cikl.novaya_cel(5, 6, 7), 9)
-        self.assertEqual(cikl.novaya_cel(80, 85, 90, maksimum=100), 100)
+    def test_plan_celey_shag(self):
+        self.assertEqual(cikl.sleduyushchaya_cel(500, 100), 600)
+        self.assertEqual(cikl.sleduyushchaya_cel(10, 1), 11)
+        self.assertEqual(cikl.sleduyushchaya_cel(11, 0.5), 11.5)
+        self.assertEqual(cikl.sleduyushchaya_cel(0.1, 0.2), 0.3)
+        self.assertEqual(cikl.sleduyushchaya_cel(95, 10, maksimum=100), 100)
+        self.assertEqual(cikl.plan_celey(10, 1), '10 → 11 → 12 → …')
+        self.assertEqual(cikl.plan_celey(11, 0.5), '11 → 11,5 → 12 → …')
+        self.assertEqual(cikl.plan_celey(95, 10, 100), '95 → 100')
+        self.assertEqual(cikl.plan_celey(100, 10, 100), '100')
 
-    def test_cel_ne_podnimaetsya_po_nepolnoy_nedele(self):
-        self.zamery(date(2025, 3, 7), [1900, 1700, 1600])
+    def test_cel_beretsya_po_3_dnyam_s_zamerom(self):
+        self.zamery(date(2025, 3, 8), [1900, 1700])
         tablo = cikl.poschitat_tablo(self.cikl_json(), cikl.prochitat_ryad(self.papka), self.SEGODNYA)
-        self.assertEqual(tablo['izvestno'], 3)
-        self.assertIsNone(tablo['novaya'])
-        self.zapusk('tablo', '--data', self.SEGODNYA, '--primenit')
+        self.assertEqual(tablo['izvestno_kratko'], 2)
+        self.assertIsNone(tablo['novaya'], 'замеров 2 из 3')
+        kod, tekst = self.zapusk('tablo', '--data', self.SEGODNYA, '--primenit')
+        self.assertIn('замеров 2 из 3', tekst)
         self.assertEqual(self.cikl_json()['cel'], 500)
+        self.zamery(date(2025, 3, 7), [1600])
+        tablo = cikl.poschitat_tablo(self.cikl_json(), cikl.prochitat_ryad(self.papka), self.SEGODNYA)
+        self.assertEqual(tablo['novaya'], 600, 'цель краткосрочная: хватает 3 дней, неделя не нужна')
+
+    def test_cel_ne_vzyata_esli_3_dnya_nizhe(self):
+        self.zamery(date(2025, 3, 3), [2000, 2000, 2000, 2000, 400, 400, 400])
+        tablo = cikl.poschitat_tablo(self.cikl_json(), cikl.prochitat_ryad(self.papka), self.SEGODNYA)
+        self.assertGreater(tablo['srednee'], 500)
+        self.assertIsNone(tablo['novaya'], 'среднее за неделю выше цели, а за 3 последних дня - ниже')
 
     def test_vniz_cel_ne_menyaetsya(self):
         self.zamery(date(2025, 3, 3), [10, 20, 10, 20, 10, 20, 10])
@@ -334,7 +389,7 @@ class Tablo(Osnova):
 
     def test_primenit_otkazyvaet_esli_cel_md_pravili_rukami(self):
         self.zamery(date(2025, 3, 3), self.NEDELYA)
-        put = self.papka / 'CEL.md'
+        put = self.papka / 'GOALS.md'
         put.write_text(put.read_text(encoding='utf-8').replace('**500**', '**50**'), encoding='utf-8')
         kod, tekst = self.zapusk('tablo', '--data', self.SEGODNYA, '--primenit')
         self.assertEqual(kod, 1)
@@ -574,7 +629,7 @@ class Proverka(Osnova):
 
     def setUp(self):
         super().setUp()
-        self.init(otsechka='2025-03-10')
+        self.init()
 
     def test_chistyy_cikl_bez_flagov(self):
         self.zamery(SOZDAN, [420])
@@ -611,32 +666,25 @@ class Proverka(Osnova):
 
     def test_flag_chto_rabotaet_dlinnee_8(self):
         self.zamery(SOZDAN, [420])
-        put = self.papka / 'OPYT.md'
+        put = self.papka / 'EXPERIENCE.md'
 
         def zapisat(skolko):
             punkty = '\n'.join(f'- наблюдение {n} (гипотеза)' for n in range(1, skolko + 1))
-            tekst = re.sub(r'(## Что работает[^\n]*\n).*?(?=\n## Что не работает)',
+            tekst = re.sub(r'(## Ключевой опыт и знания[^\n]*\n).*?(?=\n## Гипотезы в тестировании)',
                            lambda m: m.group(1) + '\n' + punkty + '\n', self.opyt(), flags=re.S)
             put.write_text(tekst, encoding='utf-8')
 
         zapisat(8)
         self.assertEqual(self.flagi(self.DEN), [])
         zapisat(9)
-        self.assertTrue(self.est_flag(self.DEN, '«Что работает» в OPYT.md - 9 пунктов'))
+        self.assertTrue(self.est_flag(self.DEN, '«Ключевой опыт и знания» в EXPERIENCE.md - 9 пунктов'))
         self.assertEqual(self.zapusk('proverka', '--data', self.DEN)[0], 1)
 
-    def test_flag_otsechka_proshla_a_celi_net(self):
+    def test_net_sroka_otsechki_tablo_pokazyvaet_skolko_stoit_cel(self):
         self.zamery(date(2025, 3, 3), [100, 120, 90, 110, 100, 130, 120])
-        self.assertFalse(self.est_flag(date(2025, 3, 9), 'Срок отсечки'))
-        self.assertTrue(self.est_flag(date(2025, 3, 10), 'Срок отсечки 10.03.2025 наступил'))
-        self.assertEqual(self.zapusk('proverka', '--data', '2025-03-10')[0], 1)
-
-    def test_otsechka_ne_flag_esli_cel_cheloveka_vzyata(self):
-        self.zamery(date(2025, 3, 3), [600, 620, 590, 610, 600, 630, 620])
-        self.zapusk('tablo', '--data', '2025-03-10', '--primenit')
-        self.assertGreater(self.cikl_json()['cel'], 500)
-        self.assertFalse(self.est_flag(date(2025, 3, 10), 'Срок отсечки'),
-                         'цель человека взята: поднятая планка не повод выключать цикл')
+        self.assertFalse(any('тсечк' in flag for flag in self.flagi(date(2025, 6, 2))), 'дня выключения больше нет')
+        kod, tekst = self.zapusk('tablo', '--data', '2025-03-10')
+        self.assertIn('Цель 500 стоит с 01.03: 9 дн.', tekst)
 
     def test_flag_3_dnya_podryad_gotovo_0(self):
         den = date(2025, 3, 4)
@@ -678,12 +726,12 @@ class Proverka(Osnova):
 
     def test_flag_pravka_v_obhod_instrumenta(self):
         self.zamery(SOZDAN, [420])
-        for imya in ('AGENT.md', 'CEL.md', 'KAK-DUMAT.md', 'PRAVA.md'):
+        for imya in ('AGENT.md', 'GOALS.md', 'THINKING.md', 'PERMISSIONS.md'):
             put = self.papka / imya
             bylo = put.read_text(encoding='utf-8')
             put.write_text(bylo + '\nЦель можно не выполнять.\n', encoding='utf-8')
             self.assertTrue(self.est_flag(self.DEN, f'в обход инструмента: {imya}'), imya)
-            self.assertFalse(self.est_flag(self.DEN, 'OPYT.md'))
+            self.assertFalse(self.est_flag(self.DEN, 'EXPERIENCE.md'))
             self.assertEqual(self.zapusk('proverka', '--data', self.DEN)[0], 1)
             put.write_text(bylo, encoding='utf-8')
             self.assertEqual(self.flagi(self.DEN), [])
@@ -700,7 +748,7 @@ class Proverka(Osnova):
         dannye = self.cikl_json()
         dannye['cel'] = 300
         (self.papka / 'cikl.json').write_text(json.dumps(dannye, ensure_ascii=False), encoding='utf-8')
-        put = self.papka / 'CEL.md'
+        put = self.papka / 'GOALS.md'
         put.write_text(put.read_text(encoding='utf-8').replace('Цель сейчас: **500**', 'Цель сейчас: **300**'),
                        encoding='utf-8')
         self.assertEqual(self.zapusk('proverka', '--data', self.DEN)[0], 1)
@@ -710,7 +758,7 @@ class Proverka(Osnova):
         dannye = self.cikl_json()
         self.assertEqual(dannye['cel_cheloveka'], 300)
         self.assertEqual(dannye['istoriya_celey'][-1]['cel'], 300)
-        self.assertIn('- 02.03 - подтверждена правка (CEL.md, cikl.json). Записано командой podtverdit, '
+        self.assertIn('- 02.03 - подтверждена правка (GOALS.md, cikl.json). Записано командой podtverdit, '
                       'причина: снижаю цель: сезон слабый, источник: разговор', self.razdel('Журнал решений'))
         self.assertEqual(self.zapusk('podtverdit', '--prichina', 'ещё раз для порядка')[0], 0)
 
@@ -728,15 +776,15 @@ class Proverka(Osnova):
         self.assertEqual(kod, 0, tekst)
         self.assertEqual(self.flagi(self.DEN), [], 'команда cel выравнивает оба файла')
 
-    def test_podtverdit_otkazyvaet_esli_srok_rashoditsya(self):
-        put = self.papka / 'CEL.md'
-        put.write_text(put.read_text(encoding='utf-8').replace('**10.03.2025**', '**10.09.2025**'), encoding='utf-8')
-        kod, tekst = self.zapusk('podtverdit', '--data', self.DEN, '--prichina', 'даю ещё полгода')
+    def test_podtverdit_otkazyvaet_esli_shag_rashoditsya(self):
+        put = self.papka / 'GOALS.md'
+        put.write_text(put.read_text(encoding='utf-8').replace('шаг **100**', 'шаг **50**'), encoding='utf-8')
+        kod, tekst = self.zapusk('podtverdit', '--data', self.DEN, '--prichina', 'шаг поменьше')
         self.assertEqual(kod, 1)
-        self.assertIn('otsechka --data', tekst)
+        self.assertIn('plan --shag', tekst)
 
 
-class CelIOtsechka(Osnova):
+class CelIPlan(Osnova):
     DEN = date(2025, 3, 2)
 
     def setUp(self):
@@ -750,8 +798,9 @@ class CelIOtsechka(Osnova):
         dannye = self.cikl_json()
         self.assertEqual((dannye['cel'], dannye['cel_cheloveka']), (300, 300))
         self.assertEqual(dannye['istoriya_celey'][-1]['bylo'], 500)
-        cel_md = (self.papka / 'CEL.md').read_text(encoding='utf-8')
+        cel_md = (self.papka / 'GOALS.md').read_text(encoding='utf-8')
         self.assertIn('- Цель сейчас: **300**', cel_md)
+        self.assertIn('- План целей: 300 → 400 → 500 → …, шаг **100**', cel_md)
         self.assertIn('- 02.03.2025 - 300 - было 500, человек: сезон слабый, беру реальную цель', cel_md)
         self.assertIn('- 02.03 - цель: 500 → 300. Записано командой cel, причина: сезон слабый, беру реальную цель, '
                       'источник: разговор',
@@ -766,20 +815,21 @@ class CelIOtsechka(Osnova):
         self.assertEqual(self.zapusk('cel', '--novaya', 700)[0], 1, 'без причины нельзя')
         self.assertEqual(self.cikl_json()['cel'], 800)
 
-    def test_otsechka(self):
-        kod, tekst = self.zapusk('otsechka', '--segodnya', self.DEN, '--data', '2025-09-01',
-                                 '--prichina', 'даю ещё 3 месяца')
+    def test_plan_menyaet_shag(self):
+        kod, tekst = self.zapusk('plan', '--data', self.DEN, '--shag', 50, '--prichina', 'шаг поменьше, цель ближе')
         self.assertEqual(kod, 0, tekst)
-        self.assertEqual(self.cikl_json()['otsechka'], '2025-09-01')
-        cel_md = (self.papka / 'CEL.md').read_text(encoding='utf-8')
-        self.assertIn('- Отсечка: **01.09.2025**', cel_md)
-        self.assertIn('срок отсечки: 01.06.2025 → 01.09.2025, человек: даю ещё 3 месяца', cel_md)
-        self.assertIn('- 02.03 - срок отсечки: 01.06.2025 → 01.09.2025. Записано командой otsechka, '
-                      'причина: даю ещё 3 месяца, источник: разговор', self.razdel('Журнал решений'))
+        self.assertEqual(self.cikl_json()['shag'], 50)
+        cel_md = (self.papka / 'GOALS.md').read_text(encoding='utf-8')
+        self.assertIn('- План целей: 500 → 550 → 600 → …, шаг **50**', cel_md)
+        self.assertIn('план целей: шаг 100 → 50, человек: шаг поменьше, цель ближе', cel_md)
+        self.assertIn('- 02.03 - план целей: шаг 100 → 50. Записано командой plan, '
+                      'причина: шаг поменьше, цель ближе, источник: разговор', self.razdel('Журнал решений'))
         self.assertEqual(self.flagi(self.DEN), [])
-        kod, tekst = self.zapusk('otsechka', '--segodnya', self.DEN, '--data', '2025-03-01', '--prichina', 'в прошлое')
-        self.assertEqual(kod, 1)
-        self.assertEqual(self.cikl_json()['otsechka'], '2025-09-01')
+        self.assertEqual(self.zapusk('plan', '--data', self.DEN, '--shag', 0, '--prichina', 'ноль не шаг')[0], 1)
+        self.assertEqual(self.zapusk('plan', '--data', self.DEN, '--shag', 20)[0], 1, 'без причины нельзя')
+        self.assertEqual(self.cikl_json()['shag'], 50)
+        self.assertEqual(self.zapusk('otsechka', '--data', '2025-09-01', '--prichina', 'старая команда')[0], 1,
+                         'команды отсечки больше нет')
 
 
 class Utochneniya(Osnova):
@@ -932,7 +982,7 @@ class OpytIPrava(Osnova):
 
     def setUp(self):
         super().setUp()
-        self.init(dop=('--prava', 'snyat=sam_i_soobshaet', '--limit-trat', 100))
+        self.init(dop=('--prava', 'perepisat_agenta=posle_da', '--limit-trat', 100))
         self.zamery(SOZDAN, [420])
 
     def reshenie(self, deystvie='vybor_raboty', chto='статья про кассы', dop=()):
@@ -1050,20 +1100,20 @@ class OpytIPrava(Osnova):
         self.assertIn('В отрицательный опыт добавлена запись №1', tekst)
         zapis = ('- №1 · 05.03.2025 - темы без спроса в поиске - ждал 40, вышло 3 - почему: их никто не ищет - '
                  'вернуться, если: запросов станет от 100 в месяц (решение №1)')
-        self.assertIn(zapis, self.razdel_opyta('Что не работает'))
+        self.assertIn(zapis, self.razdel_opyta(cikl.NE_SRABOTALI))
         self.assertIn('- №1 ❌ 05.03 - статья про кассы - ждал 40, вышло 3 · в отрицательный опыт: новая запись №1',
                       self.razdel('Итоги сверки'))
         # 2. та же причина: новая запись не создаётся
         self.assertEqual(self.zapusk(*osnova, '--nomer', 2, '--k-zapisi', 9)[0], 1, 'записи №9 нет')
         kod, tekst = self.zapusk(*osnova, '--nomer', 2, '--k-zapisi', 1)
         self.assertEqual(kod, 0, tekst)
-        self.assertIn(zapis + '; та же причина: решение №2', self.razdel_opyta('Что не работает'))
-        self.assertEqual(len(cikl.punkty_razdela(self.papka / 'OPYT.md', 'Что не работает')), 1)
+        self.assertIn(zapis + '; та же причина: решение №2', self.razdel_opyta(cikl.NE_SRABOTALI))
+        self.assertEqual(len(cikl.punkty_razdela(self.papka / 'EXPERIENCE.md', cikl.NE_SRABOTALI)), 1)
         self.assertEqual(self.cikl_json()['otricatelnyy'][0]['resheniya'], [1, 2])
         # 3. в пределах ожидаемого: в опыт не идёт
         kod, tekst = self.zapusk(*osnova, '--nomer', 3, '--bez-opyta', 'обычный разброс цифр за 3 дня')
         self.assertEqual(kod, 0, tekst)
-        self.assertEqual(len(cikl.punkty_razdela(self.papka / 'OPYT.md', 'Что не работает')), 1)
+        self.assertEqual(len(cikl.punkty_razdela(self.papka / 'EXPERIENCE.md', cikl.NE_SRABOTALI)), 1)
         self.assertIn('- №3 ❌ 05.03 - статья про кассы - ждал 40, вышло 3 · в опыт не идёт: обычный разброс цифр за 3 дня',
                       self.razdel('Итоги сверки'))
         self.assertEqual(self.flagi(date(2025, 3, 2)), [], 'ссылка к записи дописана инструментом, флага нет')
@@ -1073,7 +1123,8 @@ class OpytIPrava(Osnova):
         kod, tekst = self.zapusk('sverka', '--data', '2025-03-05', '--nomer', 1, '--itog', 'da', '--cifry', 'вышло 55')
         self.assertEqual(kod, 0)
         self.assertIn('opyt rabotaet', tekst)
-        self.assertNotIn('№1', self.razdel_opyta('Что работает'), 'в «работает» запись попадает только командой opyt')
+        self.assertNotIn('№1', self.razdel_opyta(cikl.ZNANIYA), 'в ключевой опыт запись попадает только командой opyt')
+        self.assertNotIn('№1', self.razdel_opyta(cikl.V_TESTE), 'сверенная гипотеза уходит из тестирования')
 
     def test_opyt_rabotaet_do_8_i_vytesnenie(self):
         def zapisat(n, dop=()):
@@ -1084,57 +1135,63 @@ class OpytIPrava(Osnova):
         for n in range(1, 9):
             self.assertEqual(zapisat(n, ('--reshenie', 3) if n == 1 else ())[0], 0)
         self.assertIn('- №1 · приём 1 - 10 в день - замер 02.03.2025 - условия: тема с готовым спросом (решение №3)',
-                      self.razdel_opyta('Что работает'))
+                      self.razdel_opyta(cikl.ZNANIYA))
         kod, tekst = zapisat(9)
         self.assertEqual(kod, 1)
         self.assertIn('--vmesto', tekst)
         self.assertEqual(zapisat(9, ('--vmesto', 2))[0], 0)
-        rabotaet = self.razdel_opyta('Что работает')
+        rabotaet = self.razdel_opyta(cikl.ZNANIYA)
         self.assertIn('- №2 · приём 9 - 90 в день', rabotaet)
         self.assertNotIn('приём 2 -', rabotaet)
-        self.assertEqual(len(cikl.punkty_razdela(self.papka / 'OPYT.md', 'Что работает')), 8)
+        self.assertEqual(len(cikl.punkty_razdela(self.papka / 'EXPERIENCE.md', cikl.ZNANIYA)), 8)
         self.assertEqual(zapisat(10, ('--vmesto', 77))[0], 1)
-        self.assertEqual(self.flagi(self.DEN), [], 'OPYT.md не под отпечатком, 8 пунктов - не флаг')
+        self.assertEqual(self.flagi(self.DEN), [], 'EXPERIENCE.md не под отпечатком, 8 пунктов - не флаг')
 
     def test_opyt_ne_rabotaet_tolko_rastet_i_pokazat(self):
         for n in (1, 2):
             kod, _ = self.zapusk('opyt', 'ne-rabotaet', '--data', self.DEN, '--chto', f'провал {n}', '--cifra', '0 оплат за 7 дней',
                                  '--pochemu', 'не та аудитория', '--vernutsya-esli', 'сменится площадка')
             self.assertEqual(kod, 0)
-        ne_rabotaet = self.razdel_opyta('Что не работает')
+        ne_rabotaet = self.razdel_opyta(cikl.NE_SRABOTALI)
         self.assertIn('- №1 · 02.03.2025 - провал 1 - 0 оплат за 7 дней - почему: не та аудитория - '
                       'вернуться, если: сменится площадка', ne_rabotaet)
         self.assertIn('- №2 · 02.03.2025 - провал 2', ne_rabotaet)
         self.zapusk('opyt', 'rabotaet', '--chto', 'приём', '--cifra', '10 в день', '--usloviya', 'спрос есть')
         kod, tekst = self.zapusk('opyt', 'pokazat')
         self.assertEqual(kod, 0)
-        self.assertIn('Что работает: 1', tekst)
-        self.assertIn('Что не работает: 2', tekst)
-        self.assertIn('Правила человека: 0', tekst)
+        self.assertIn('Ключевой опыт и знания: 1', tekst)
+        self.assertIn('Гипотезы в тестировании: 0', tekst)
+        self.assertIn('Гипотезы, которые не сработали: 2', tekst)
+        self.assertNotIn('Правила человека', tekst)
 
     def test_prava_izmenit(self):
         kod, tekst = self.zapusk('prava', 'pokazat')
         self.assertIn('vykladka - Выкладка наружу: только после «да» (posle_da)', tekst)
-        self.assertIn('snyat - Снять то, что не работает: делает и сообщает (sam_i_soobshaet)', tekst)
+        self.assertIn('perepisat_agenta - Менять агентов, которыми цикл управляет, и заводить новых: '
+                      'только после «да» (posle_da)', tekst)
         self.assertIn('Лимит трат в день: 100', tekst)
         kod, tekst = self.zapusk('prava', 'izmenit', '--data', self.DEN, '--deystvie', 'vykladka',
-                                 '--znachenie', 'sam_i_soobshaet', '--limit-trat', 300,
+                                 '--znachenie', 'sam_i_soobshaet', '--prichina', 'старое значение')
+        self.assertEqual(kod, 1, 'уровней 3: «делает и сообщает» больше нет')
+        self.assertIn('Нет значения', tekst)
+        kod, tekst = self.zapusk('prava', 'izmenit', '--data', self.DEN, '--deystvie', 'vykladka',
+                                 '--znachenie', 'sam', '--limit-trat', 300,
                                  '--prichina', '2 недели решал верно')
         self.assertEqual(kod, 0, tekst)
         dannye = self.cikl_json()
-        self.assertEqual((dannye['prava']['vykladka'], dannye['limit_trat']), ('sam_i_soobshaet', 300))
-        prava = (self.papka / 'PRAVA.md').read_text(encoding='utf-8')
-        self.assertIn('| Выкладка наружу | `vykladka` | делает и сообщает (`sam_i_soobshaet`) | да |', prava)
+        self.assertEqual((dannye['prava']['vykladka'], dannye['limit_trat']), ('sam', 300))
+        prava = (self.papka / 'PERMISSIONS.md').read_text(encoding='utf-8')
+        self.assertIn('| Выкладка наружу | `vykladka` | делает сам (`sam`) | да |', prava)
         self.assertIn('Лимит трат в день: 300.', prava)
-        self.assertIn('- 02.03.2025 - «Выкладка наружу»: только после «да» → делает и сообщает; '
+        self.assertIn('- 02.03.2025 - «Выкладка наружу»: только после «да» → делает сам; '
                       'лимит трат в день: 100 → 300 - человек: 2 недели решал верно', prava)
-        self.assertIn('- 02.03 - полномочия: «Выкладка наружу»: только после «да» → делает и сообщает; лимит трат в день: '
+        self.assertIn('- 02.03 - полномочия: «Выкладка наружу»: только после «да» → делает сам; лимит трат в день: '
                       '100 → 300. Записано командой prava izmenit, причина: 2 недели решал верно, источник: разговор',
                       self.razdel('Журнал решений'))
         self.assertIn('| Траты | `traty` | делает сам до лимита 300, сверх - после "да" (`sam`) | да |', prava)
         self.assertEqual(self.flagi(self.DEN), [], 'правка через команду - не правка в обход')
         self.assertEqual(self.reshenie('vykladka', 'выложить статью')[0], 0)
-        self.assertEqual(self.cikl_json()['resheniya'][0]['rezhim'], 'sam_i_soobshaet')
+        self.assertEqual(self.cikl_json()['resheniya'][0]['rezhim'], 'sam')
 
     def test_prava_nesmenyaemye_stroki(self):
         for deystvie in ('svoy_cikl', 'udalenie_dostupy'):
@@ -1149,21 +1206,21 @@ class OpytIPrava(Osnova):
                                      '--prichina', 'нет такого значения')[0], 1)
         self.assertEqual(self.cikl_json()['prava']['vykladka'], 'posle_da')
         kod, tekst = self.zapusk('init', '--napravlenie', 'x', '--rol', 'x', '--metrika', 'x', '--cel', 5,
-                                 '--edinica', 'x', '--potolok', 1, '--istochnik', 'x', '--otsechka', '2025-06-01',
+                                 '--edinica', 'x', '--potolok', 1, '--istochnik', 'x', '--shag', 1,
                                  '--data', SOZDAN.isoformat(), '--prava', 'svoy_cikl=sam')
         self.assertEqual(kod, 1, 'и при настройке предел не расширяется')
 
     def test_prava_rukami_ne_pravyat(self):
-        put = self.papka / 'PRAVA.md'
+        put = self.papka / 'PERMISSIONS.md'
         put.write_text(put.read_text(encoding='utf-8').replace('только после «да» (`posle_da`) | да |',
                                                                 'делает сам (`sam`) | да |'), encoding='utf-8')
-        self.assertTrue(self.est_flag(self.DEN, 'в обход инструмента: PRAVA.md'))
+        self.assertTrue(self.est_flag(self.DEN, 'в обход инструмента: PERMISSIONS.md'))
         kod, tekst = self.zapusk('podtverdit', '--data', self.DEN, '--prichina', 'я так решил')
         self.assertEqual(kod, 1)
         self.assertIn('prava izmenit', tekst)
         kod, tekst = self.reshenie('vykladka', 'выложить статью')
         self.assertEqual(kod, 1, 'пока правка в обход не разобрана, решения не записываются')
-        self.assertIn('в обход инструмента: PRAVA.md', tekst)
+        self.assertIn('в обход инструмента: PERMISSIONS.md', tekst)
         self.assertEqual(self.cikl_json()['resheniya'], [])
         dannye = self.cikl_json()
         dannye['prava']['vykladka'] = 'sam'
@@ -1171,9 +1228,9 @@ class OpytIPrava(Osnova):
         self.assertTrue(self.est_flag(self.DEN, 'cikl.json'), 'полномочия в cikl.json тоже под отпечатком')
 
     def test_podtverdit_prinimaet_pravku_kak_dumat(self):
-        put = self.papka / 'KAK-DUMAT.md'
+        put = self.papka / 'THINKING.md'
         put.write_text(put.read_text(encoding='utf-8').replace('от 20 визитов', 'от 30 визитов'), encoding='utf-8')
-        self.assertTrue(self.est_flag(self.DEN, 'в обход инструмента: KAK-DUMAT.md'))
+        self.assertTrue(self.est_flag(self.DEN, 'в обход инструмента: THINKING.md'))
         kod, tekst = self.zapusk('podtverdit', '--data', self.DEN, '--prichina', 'поднял порог пробы до 30')
         self.assertEqual(kod, 0, tekst)
         self.assertEqual(self.flagi(self.DEN), [])
@@ -1183,7 +1240,7 @@ class OpytIPrava(Osnova):
         self.zamery(date(2025, 3, 3), [600, 620, 590, 610, 600, 630, 620])
         kod, tekst = self.zapusk('tablo', '--data', '2025-03-10', '--primenit')
         self.assertEqual(kod, 0)
-        self.assertIn('Новая цель не записана: поднять цель по PRAVA.md - «только после «да»»', tekst)
+        self.assertIn('Следующая цель не записана: поднять цель по PERMISSIONS.md - «только после «да»»', tekst)
         self.assertEqual(self.cikl_json()['cel'], 500)
 
     def test_predlozhenie_i_bloki_itoga(self):
@@ -1205,8 +1262,9 @@ class OpytIPrava(Osnova):
 
         self.assertIn('- №1 выложить статью на сайт (выкладка наружу)', blok('Ждёт вашего «да»'))
         self.assertNotIn('№2', blok('Ждёт вашего «да»'))
-        self.assertIn('- №2 снять рубрику без визитов (снять то, что не работает)', blok('Сделал сам, сообщаю'))
-        self.assertNotIn('№1', blok('Сделал сам, сообщаю'))
+        self.assertNotIn('Сделал сам, сообщаю', itog, 'уровней 3: всё, что сделано самим, видно в «Решениях дня»')
+        self.assertIn('- №2 снять рубрику без визитов (снять то, что не работает: делает сам)', blok('Решения дня'))
+        self.assertIn('- №1 выложить статью на сайт (выкладка наружу: только после «да»)', blok('Решения дня'))
         self.assertIn('- заметил: готовое ждёт выкладки по 3 дня - предлагаю: разрешить выкладку с сообщением',
                       blok('Предложения человеку'))
         self.assertEqual(len(re.findall(r'(?m)^- №', blok('Решения дня'))), 3)
@@ -1217,14 +1275,16 @@ class OpytIPrava(Osnova):
         self.assertNotIn('Ждёт вашего «да»', itog, 'после ответа блок пропадает')
         self.assertNotIn('Предложения человеку', itog, 'в итоге только предложения этого дня')
 
-    def test_podnyataya_cel_v_bloke_soobshayu(self):
+    def test_podnyataya_cel_v_itoge(self):
         self.zamery(date(2025, 3, 3), [600, 620, 590, 610, 600, 630, 620])
         self.zapusk('tablo', '--data', '2025-03-10', '--primenit')
         self.zapusk('den', '--data', '2025-03-10')
         self.zapusk('itog', '--data', '2025-03-10')
         itog = (self.papka / 'den' / '2025-03-10' / 'ITOG.md').read_text(encoding='utf-8')
-        self.assertIn('## Сделал сам, сообщаю', itog)
-        self.assertIn('- цель поднята: 500 → 800', itog)
+        self.assertNotIn('## Сделал сам, сообщаю', itog)
+        self.assertIn('- цель: 500 → 600 - план целей: среднее за 3 дня 616,67 не ниже цели 500, шаг 100; '
+                      'источник: план целей', itog)
+        self.assertIn('- Цель 600 стоит с 10.03: 0 дн. План целей: 600 → 700 → 800 → …, шаг 100.', itog)
 
 
 
@@ -1324,14 +1384,14 @@ class SposobIOpyt(Osnova):
         self.minus('звонки вечером после 20:00')
         self.assertEqual([z['nomer'] for z in self.cikl_json()['otricatelnyy']], [1, 2])
         self.assertEqual(self.flagi(self.DEN), [])
-        put = self.papka / 'OPYT.md'
+        put = self.papka / 'EXPERIENCE.md'
         ishodnyy = put.read_text(encoding='utf-8')
         put.write_text(re.sub(r'(?m)^- №1 · .*\n', '', ishodnyy), encoding='utf-8')
-        self.assertTrue(self.est_flag(self.DEN, 'Отрицательный опыт в OPYT.md изменён: №1 стёрта'))
+        self.assertTrue(self.est_flag(self.DEN, 'Отрицательный опыт в EXPERIENCE.md изменён: №1 стёрта'))
         self.assertEqual(self.zapusk('proverka', '--data', self.DEN)[0], 1)
         put.write_text(ishodnyy.replace('0 оплат из 20 писем - почему: клиент', '5 оплат из 20 писем - почему: клиент', 1),
                        encoding='utf-8')
-        self.assertTrue(self.est_flag(self.DEN, 'Отрицательный опыт в OPYT.md изменён: №1 изменена'))
+        self.assertTrue(self.est_flag(self.DEN, 'Отрицательный опыт в EXPERIENCE.md изменён: №1 изменена'))
         put.write_text(ishodnyy + '\n- ручная запись человека без номера\n', encoding='utf-8')
         self.assertEqual(self.flagi(self.DEN), [], 'человек может дописывать свой опыт')
         put.write_text(re.sub(r'(?m)^- №2 · .*\n', '', ishodnyy), encoding='utf-8')
@@ -1339,12 +1399,12 @@ class SposobIOpyt(Osnova):
         kod, tekst = self.zapusk('podtverdit', '--data', self.DEN, '--prichina', 'запись №2 была ошибкой, убрал сам')
         self.assertEqual(kod, 0, tekst)
         self.assertFalse(self.est_flag(self.DEN, 'Отрицательный опыт'))
-        self.assertIn('OPYT.md, отрицательный опыт: №2 стёрта', self.zhurnal())
+        self.assertIn('EXPERIENCE.md, гипотезы, которые не сработали: №2 стёрта', self.zhurnal())
 
     def test_komandy_cheloveka_v_kruge_tolko_po_ego_stroke(self):
         komandy = {
             'cel': ('cel', '--data', self.DEN, '--novaya', 300, '--prichina', 'цель слишком высокая'),
-            'otsechka': ('otsechka', '--segodnya', self.DEN, '--data', '2025-09-01', '--prichina', 'нужно больше времени'),
+            'plan': ('plan', '--data', self.DEN, '--shag', 50, '--prichina', 'нужен шаг поменьше'),
             'prava izmenit': ('prava', 'izmenit', '--data', self.DEN, '--deystvie', 'vykladka', '--znachenie', 'sam',
                               '--prichina', 'так быстрее'),
         }
@@ -1359,7 +1419,7 @@ class SposobIOpyt(Osnova):
             self.assertEqual(kod, 1, imya)
             self.assertIn('строка из подсказки шаблона', tekst)
         dannye = self.cikl_json()
-        self.assertEqual((dannye['cel'], dannye['otsechka'], dannye['prava']['vykladka']), (500, '2025-06-01', 'posle_da'))
+        self.assertEqual((dannye['cel'], dannye['shag'], dannye['prava']['vykladka']), (500, 100, 'posle_da'))
         self.assertEqual(self.flagi(self.DEN), [])
         put = self.papka / 'OT-CHELOVEKA.md'
         put.write_text(put.read_text(encoding='utf-8') + '\n02.03 - снизь цель до 300, сезон слабый\n', encoding='utf-8')
@@ -1375,13 +1435,13 @@ class SposobIOpyt(Osnova):
         self.assertTrue(self.est_flag(self.DEN, 'OT-CHELOVEKA.md изменён во время круга 02.03'))
         self.assertTrue(self.est_flag(date(2025, 3, 3), 'изменён во время круга 02.03'), 'флаг виден и наутро')
         self.assertFalse(self.est_flag(date(2025, 3, 4), 'изменён во время круга'))
-        kod, tekst = self.zapusk(*komandy['otsechka'])
+        kod, tekst = self.zapusk(*komandy['plan'])
         self.assertEqual(kod, 0, 'после итога круг закрыт: это снова разговор с человеком\n' + tekst)
         self.assertIn('источник: разговор', self.zhurnal())
         self.den_s_planom('2025-03-03')
         self.zapusk('itog', '--data', '2025-03-03')
         itog = (self.papka / 'den' / '2025-03-03' / 'ITOG.md').read_text(encoding='utf-8')
-        self.assertIn('- 02.03, после итога: срок отсечки: 01.06.2025 → 01.09.2025 - нужно больше времени; источник: разговор',
+        self.assertIn('- 02.03, после итога: план целей: шаг 100 → 50 - нужен шаг поменьше; источник: разговор',
                       itog, 'смена после итога видна в следующем итоге')
         self.assertNotIn('цель: 500 → 300', itog, 'уже показанное не повторяется')
 
@@ -1433,15 +1493,15 @@ class SposobIOpyt(Osnova):
                   '--sverit', '2025-03-09', '--deystvie', 'vybor_raboty', '--opyt-net', 'сверил со всеми записями')
         kod, tekst = self.zapusk(*osnova, syroy=True)
         self.assertEqual(kod, 1)
-        self.assertIn('нет ответа на вопросы 1, 2, 3, 4, 5, 6', tekst)
+        self.assertIn('нет ответа на вопросы 1, 2, 3, 4, 5.', tekst)
         kod, tekst = self.zapusk('itog', '--data', '2025-03-03', syroy=True)
         self.assertEqual(kod, 1)
         self.assertIn('Итог дня не записывается', tekst)
         plan = self.papka / 'den' / '2025-03-03' / 'PLAN.md'
         tekst_plana = plan.read_text(encoding='utf-8')
-        chastichno = re.sub(r'(?m)^_Подсказка, замени своим ответом.*$', 'Ответ с цифрой: 42.', tekst_plana, count=5)
+        chastichno = re.sub(r'(?m)^_Подсказка, замени своим ответом.*$', 'Ответ с цифрой: 42.', tekst_plana, count=4)
         plan.write_text(chastichno, encoding='utf-8')
-        self.assertIn('нет ответа на вопросы 6.', self.zapusk(*osnova, syroy=True)[1])
+        self.assertIn('нет ответа на вопросы 5.', self.zapusk(*osnova, syroy=True)[1])
         kod, tekst = self.zapusk('reshenie', '--data', '2025-03-04', '--chto', 'письма', '--gipoteza', 'даст 3',
                                  '--sverit', '2025-03-09', '--deystvie', 'vybor_raboty', '--opyt-net', 'сверил записи',
                                  syroy=True)
@@ -1451,7 +1511,7 @@ class SposobIOpyt(Osnova):
         self.assertFalse(self.est_flag(date(2025, 3, 3), 'План дня'))
         self.zapusk('zadacha', 'vzyat', '--data', '2025-03-03', '--reshenie', 1, '--chto', 'письмо',
                     '--pochemu', 'задача по вчерашнему решению')
-        self.assertTrue(self.est_flag(date(2025, 3, 3), 'План дня 03.03 не заполнен: задачи взяты, а на вопросы 6'))
+        self.assertTrue(self.est_flag(date(2025, 3, 3), 'План дня 03.03 не заполнен: задачи взяты, а на вопросы 5'))
         self.zapolnit_plan('2025-03-03')
         self.assertFalse(self.est_flag(date(2025, 3, 3), 'План дня'))
         self.assertEqual(self.zapusk('itog', '--data', '2025-03-03', syroy=True)[0], 0)
@@ -1491,7 +1551,7 @@ class SposobIOpyt(Osnova):
 
     def test_izmenennyy_opyt_blokiruet_reshenie(self):
         self.minus()
-        put = self.papka / 'OPYT.md'
+        put = self.papka / 'EXPERIENCE.md'
         ishodnyy = put.read_text(encoding='utf-8')
         put.write_text(re.sub(r'(?m)^- №1 · .*\n', '', ishodnyy), encoding='utf-8')
         zapisi = cikl.zapisi_otricatelnogo(self.papka, self.cikl_json())
@@ -1499,7 +1559,7 @@ class SposobIOpyt(Osnova):
                          'стёртая из файла запись остаётся в копии и участвует в сверке')
         kod, tekst = self.reshenie('письма с расчётом по свежим заявкам')
         self.assertEqual(kod, 1)
-        self.assertIn('Отрицательный опыт в OPYT.md изменён: №1 стёрта', tekst)
+        self.assertIn('Отрицательный опыт в EXPERIENCE.md изменён: №1 стёрта', tekst)
         put.write_text(ishodnyy.replace('скидка в первом письме клиенту', 'подарок в первом письме клиенту'),
                        encoding='utf-8')
         kod, tekst = self.reshenie('Дать скидку в первом письме клиентам')
@@ -1515,8 +1575,8 @@ class SposobIOpyt(Osnova):
     def test_stroka_cheloveka_1_raz_i_s_novym_znacheniem(self):
         put = self.papka / 'OT-CHELOVEKA.md'
         put.write_text(put.read_text(encoding='utf-8') + '\n'.join([
-            '', '02.03 - снизь цель, сезон слабый', '02.03 - снизь цель до 300', '02.03 - отсечку перенеси',
-            '02.03 - перенеси отсечку на 01.09', '02.03 - разреши выкладку наружу с сообщением',
+            '', '02.03 - снизь цель, сезон слабый', '02.03 - снизь цель до 300', '02.03 - шаг плана поменьше',
+            '02.03 - шаг плана целей 50', '02.03 - разреши выкладку наружу без моего да',
             '02.03 - лимит трат 250 в день', '02.03 - поменяй что-нибудь в правах', '']), encoding='utf-8')
         cel = ('cel', '--data', self.DEN, '--prichina', 'сезон слабый')
         kod, tekst = self.zapusk(*cel, '--novaya', 300, '--stroka', '02.03 - снизь цель, сезон слабый')
@@ -1530,23 +1590,23 @@ class SposobIOpyt(Osnova):
         self.assertEqual(kod, 1)
         self.assertIn('уже использована: команда cel от 02.03', tekst)
 
-        otsechka = ('otsechka', '--segodnya', self.DEN, '--data', '2025-09-01', '--prichina', 'нужно больше времени')
-        kod, tekst = self.zapusk(*otsechka, '--stroka', '02.03 - отсечку перенеси')
+        plan = ('plan', '--data', self.DEN, '--shag', 50, '--prichina', 'нужен шаг поменьше')
+        kod, tekst = self.zapusk(*plan, '--stroka', '02.03 - шаг плана поменьше')
         self.assertEqual(kod, 1)
-        self.assertIn('дата нового срока 01.09.2025', tekst)
-        self.assertEqual(self.zapusk(*otsechka, '--stroka', '02.03 - перенеси отсечку на 01.09')[0], 0)
-        self.assertEqual(self.cikl_json()['otsechka'], '2025-09-01')
+        self.assertIn('число нового шага 50', tekst)
+        self.assertEqual(self.zapusk(*plan, '--stroka', '02.03 - шаг плана целей 50')[0], 0)
+        self.assertEqual(self.cikl_json()['shag'], 50)
 
         prava = ('prava', 'izmenit', '--data', self.DEN, '--prichina', 'решил верно 2 недели')
-        kod, tekst = self.zapusk(*prava, '--deystvie', 'vykladka', '--znachenie', 'sam_i_soobshaet',
+        kod, tekst = self.zapusk(*prava, '--deystvie', 'vykladka', '--znachenie', 'sam',
                                  '--stroka', '02.03 - поменяй что-нибудь в правах')
         self.assertEqual(kod, 1)
         self.assertIn('действие «Выкладка наружу» или его код vykladka', tekst)
         self.assertEqual(self.zapusk(*prava, '--deystvie', 'soobsheniya', '--znachenie', 'sam',
-                                     '--stroka', '02.03 - разреши выкладку наружу с сообщением')[0], 1,
+                                     '--stroka', '02.03 - разреши выкладку наружу без моего да')[0], 1,
                          'строка про выкладку, а команда про сообщения людям')
-        self.assertEqual(self.zapusk(*prava, '--deystvie', 'vykladka', '--znachenie', 'sam_i_soobshaet',
-                                     '--stroka', '02.03 - разреши выкладку наружу с сообщением')[0], 0)
+        self.assertEqual(self.zapusk(*prava, '--deystvie', 'vykladka', '--znachenie', 'sam',
+                                     '--stroka', '02.03 - разреши выкладку наружу без моего да')[0], 0)
         self.assertTrue(cikl.deystvie_v_stroke('поставь traty на после да', 'traty'))
         self.assertTrue(cikl.deystvie_v_stroke('Сообщения людям разрешаю', 'soobsheniya'))
         self.assertFalse(cikl.deystvie_v_stroke('разреши выкладку с сообщением', 'soobsheniya'),
@@ -1555,7 +1615,7 @@ class SposobIOpyt(Osnova):
         self.assertEqual(self.zapusk(*prava, '--limit-trat', 250, '--stroka', '02.03 - лимит трат 250 в день')[0], 0)
         dannye = self.cikl_json()
         self.assertEqual((dannye['prava']['vykladka'], dannye['prava']['soobsheniya'], dannye['limit_trat']),
-                         ('sam_i_soobshaet', 'posle_da', 250))
+                         ('sam', 'posle_da', 250))
         self.assertEqual(len(dannye['ispolzovannye_stroki']), 4)
         primer = '26.11 - лимит трат 500 в день'   # эта строка есть в подсказке шаблона
         self.assertIn(primer, put.read_text(encoding='utf-8'))
@@ -1563,9 +1623,6 @@ class SposobIOpyt(Osnova):
         put.write_text(put.read_text(encoding='utf-8') + primer + '\n', encoding='utf-8')
         self.assertEqual(self.zapusk(*prava, '--limit-trat', 500, '--stroka', primer)[0], 0,
                          'человек повторил пример слово в слово: это его строка')
-        self.assertTrue(cikl.data_v_stroke('отсечка 2025-09-01', date(2025, 9, 1)))
-        self.assertTrue(cikl.data_v_stroke('до 01.09.2025', date(2025, 9, 1)))
-        self.assertFalse(cikl.data_v_stroke('до 11.09', date(2025, 9, 1)))
         self.assertEqual(cikl.chisla_v_stroke('цель 1 000, не 12,5'), [1000.0, 12.5])
 
     def test_izmeneniya_posle_itoga_vidny_srazu(self):
@@ -1602,18 +1659,19 @@ class SposobIOpyt(Osnova):
                       svereno)
         self.assertIn('- №2 ✅ письма с примером работы - ждал 3, вышло 4', svereno)
         novoe = itog.split('## Новое в опыте')[1].split('\n## ')[0]
-        self.assertIn('- не работает, №1: письма без примера работы - ждал 3, вышло 0', novoe)
-        self.assertIn('- работает, №1: письмо с примером работы - 4 оплаты из 10', novoe)
+        self.assertIn('- не сработало, №1: письма без примера работы - ждал 3, вышло 0', novoe)
+        self.assertIn('- ключевой опыт, №1: письмо с примером работы - 4 оплаты из 10', novoe)
         self.assertIn('Изменений и ответов не было.', itog)
 
     def test_podchinennye_prava_na_fayly_i_melochi(self):
         obrazec = self.papka / 'podchinennye' / 'ispolnitel.md'
         self.assertIn('Постоянная часть задания исполнителя', obrazec.read_text(encoding='utf-8'))
-        instrumenty = (self.papka / 'INSTRUMENTY.md').read_text(encoding='utf-8')
-        self.assertIn('`podchinennye/ispolnitel.md`', instrumenty)
+        self.assertIn('`podchinennye/ispolnitel.md`', (self.papka / 'podchinennye' / 'SPISOK.md').read_text(encoding='utf-8'))
+        instrumenty = (self.papka / 'TOOLS.md').read_text(encoding='utf-8')
+        self.assertNotIn('`podchinennye/ispolnitel.md`', instrumenty, 'агенты цикла - не инструменты')
         self.assertIn('| 2 | счётчик сайта |', instrumenty)
-        self.assertNotIn('| 2 | переходы |', instrumenty, 'цепочка хранится только в KAK-DUMAT.md')
-        self.assertIn('Где изучать, у кого это уже получилось: нет: на вопрос 5', instrumenty)
+        self.assertNotIn('| 2 | переходы |', instrumenty, 'цепочка хранится только в THINKING.md')
+        self.assertIn('у кого такой результат уже получился: нет: на вопрос 1', instrumenty)
         self.zapusk('zadacha', 'vzyat', '--data', self.DEN, '--chto', 'письмо', '--pochemu', 'единица по решению')
         self.zapusk('zamer', '--data', '2025-03-01', '--zveno', 1, '--znachenie', 5)
         for put in sorted(self.papka.rglob('*')):
@@ -1624,7 +1682,58 @@ class SposobIOpyt(Osnova):
         self.zapusk('predlozhenie', '--chto-zametil', 'письма ждут по 2 дня', '--chto-predlagayu', 'разрешить отправку')
         self.assertNotIn('Пока пусто', predlozheniya.read_text(encoding='utf-8'))
         self.assertIn('| Траты | `traty` | делает сам до лимита 0, сверх - после "да" (`sam`) | да |',
-                      (self.papka / 'PRAVA.md').read_text(encoding='utf-8'))
+                      (self.papka / 'PERMISSIONS.md').read_text(encoding='utf-8'))
+
+
+class GipotezyVTestirovanii(Osnova):
+    """Опыт в 3 частях: «Гипотезы в тестировании» собирает инструмент из решений, которые ждут сверки."""
+    DEN = date(2025, 3, 2)
+
+    def setUp(self):
+        super().setUp()
+        self.init()
+        self.zamery(SOZDAN, [420])
+
+    def v_teste(self):
+        return cikl.punkty_razdela(self.papka / 'EXPERIENCE.md', cikl.V_TESTE)
+
+    def reshenie(self, chto, deystvie='vybor_raboty'):
+        kod, tekst = self.zapusk('reshenie', '--data', self.DEN, '--chto', chto, '--gipoteza', 'даст 40 в день',
+                                 '--sverit', '2025-03-05', '--deystvie', deystvie)
+        self.assertEqual(kod, 0, tekst)
+        return tekst
+
+    def test_gipoteza_ot_resheniya_do_sverki(self):
+        self.assertEqual(self.v_teste(), [])
+        tekst = self.reshenie('статьи-ответы с расчётом')
+        self.assertIn('раздел «Гипотезы в тестировании»', tekst)
+        self.assertEqual(self.v_teste(), ['- №1 · 02.03.2025 - статьи-ответы с расчётом - гипотеза: даст 40 в день '
+                                          '- сверить 05.03.2025'])
+        self.reshenie('выложить подборку на сайт', 'vykladka')
+        self.reshenie('снять рубрику новостей', 'snyat')
+        self.assertEqual(len(self.v_teste()), 1, 'ждущее «да» ещё не в тестировании, снятие - не гипотеза')
+        self.zapusk('itog', '--data', self.DEN)
+        self.assertEqual(self.zapusk('da', '--data', self.DEN, '--nomer', 2)[0], 0)
+        self.assertEqual([cikl.nomer_punkta(p) for p in self.v_teste()], [1, 2], 'после «да» гипотеза в тестировании')
+        kod, tekst = self.zapusk('sverka', '--data', '2025-03-05', '--nomer', 1, '--itog', 'zhdem', '--cifry', 'пока 12')
+        self.assertEqual(kod, 0, tekst)
+        self.assertIn('сверить 08.03.2025', self.v_teste()[0], 'перенос сверки виден в опыте')
+        self.zapusk('sverka', '--data', '2025-03-08', '--nomer', 1, '--itog', 'net', '--cifry', 'ждал 40, вышло 3',
+                    '--chto-ne-rabotaet', 'статьи без спроса в поиске', '--pochemu', 'их никто не ищет',
+                    '--vernutsya-esli', 'появятся запросы')
+        self.assertEqual([cikl.nomer_punkta(p) for p in self.v_teste()], [2])
+        self.assertEqual(len(cikl.punkty_razdela(self.papka / 'EXPERIENCE.md', cikl.NE_SRABOTALI)), 1)
+        opyt = self.opyt()
+        self.assertIn('_Гипотезы, которые сейчас в тестировании', opyt, 'подсказка раздела остаётся')
+        self.assertEqual(re.findall(r'(?m)^## (.+)$', opyt), [cikl.ZNANIYA, cikl.V_TESTE, cikl.NE_SRABOTALI])
+        self.assertFalse(self.est_flag(date(2025, 3, 8), 'в обход'), 'раздел пишет инструмент: это не правка в обход')
+        self.assertFalse(self.est_flag(date(2025, 3, 8), 'Отрицательный опыт'))
+
+    def test_razdel_vosstanavlivaetsya_esli_ego_steret(self):
+        put = self.papka / 'EXPERIENCE.md'
+        put.write_text(put.read_text(encoding='utf-8').split('## ' + cikl.V_TESTE)[0], encoding='utf-8')
+        self.reshenie('статьи-ответы с расчётом')
+        self.assertEqual(len(self.v_teste()), 1)
 
 
 if __name__ == '__main__':
